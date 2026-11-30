@@ -13,6 +13,8 @@ public class SubsidiarySchemaTests : IntegrationTestBase
 {
     private static readonly DateOnly JoinerDate = new(2026, 4, 1);
 
+    public static TheoryData<string> ServiceCodes => new(WasteServiceCodes.All);
+
     // valid_from is the joiner date the caller gives, not the time of the save: TimestampInterceptor
     // sets created_at and updated_at from the clock and leaves valid_from as given
     [Fact]
@@ -112,6 +114,101 @@ public class SubsidiarySchemaTests : IntegrationTestBase
 
         var save = async () => await context.SaveChangesAsync(TestContext.Current.CancellationToken);
         await ShouldViolateAsync(save, constraintName);
+    }
+
+    // ck_subsidiary_not_self rejects a link whose parent is its own child
+    [Fact]
+    public async Task Subsidiary_WithParentAsChild_IsRejectedByCheckConstraint()
+    {
+        await using var provider = BuildServiceProvider();
+        var organisation = NewOrganisation();
+        await SaveOrganisationAsync(provider, organisation);
+
+        var save = () => SaveSubsidiaryAsync(provider, NewSubsidiary(organisation.Id, organisation.Id));
+        await ShouldViolateAsync(save, "ck_subsidiary_not_self");
+    }
+
+    // ck_subsidiary_valid_to rejects a link whose valid_to is earlier than its valid_from
+    [Fact]
+    public async Task Subsidiary_WithValidToBeforeValidFrom_IsRejectedByCheckConstraint()
+    {
+        await using var provider = BuildServiceProvider();
+        var (parent, child) = await SaveParentAndChildAsync(provider);
+        var subsidiary = NewSubsidiary(parent.Id, child.Id);
+        subsidiary.ValidTo = subsidiary.ValidFrom.AddDays(-1);
+
+        var save = () => SaveSubsidiaryAsync(provider, subsidiary);
+        await ShouldViolateAsync(save, "ck_subsidiary_valid_to");
+    }
+
+    // A link replaced by an earlier joiner date ends on its own valid_from, so equal dates are valid
+    // (spec 0010, Decisions, "Dates on the link")
+    [Fact]
+    public async Task Subsidiary_WithValidToEqualToValidFrom_IsAccepted()
+    {
+        await using var provider = BuildServiceProvider();
+        var (parent, child) = await SaveParentAndChildAsync(provider);
+        var subsidiary = NewSubsidiary(parent.Id, child.Id);
+        subsidiary.ValidTo = subsidiary.ValidFrom;
+
+        var save = () => SaveSubsidiaryAsync(provider, subsidiary);
+        await save.Should().NotThrowAsync();
+    }
+
+    // ck_subsidiary_service holds the same codes as WasteServiceCodes.All
+    [Theory]
+    [MemberData(nameof(ServiceCodes))]
+    public async Task Subsidiary_WithServiceInWasteServiceCodes_IsAccepted(string service)
+    {
+        await using var provider = BuildServiceProvider();
+        var (parent, child) = await SaveParentAndChildAsync(provider);
+        var subsidiary = NewSubsidiary(parent.Id, child.Id);
+        subsidiary.Service = service;
+
+        var save = () => SaveSubsidiaryAsync(provider, subsidiary);
+        await save.Should().NotThrowAsync();
+    }
+
+    // dwt is a waste service this story does not support, so ck_subsidiary_service rejects it
+    [Fact]
+    public async Task Subsidiary_WithServiceDwt_IsRejectedByCheckConstraint()
+    {
+        await using var provider = BuildServiceProvider();
+        var (parent, child) = await SaveParentAndChildAsync(provider);
+        var subsidiary = NewSubsidiary(parent.Id, child.Id);
+        subsidiary.Service = "dwt";
+
+        var save = () => SaveSubsidiaryAsync(provider, subsidiary);
+        await ShouldViolateAsync(save, "ck_subsidiary_service");
+    }
+
+    // Clears the tables partway through a run. Safe only while every Postgres test class is in the
+    // "Integration Tests" collection, so no other test is running (spec 0009, "Tests")
+    [Fact]
+    public async Task ClearAsync_AfterALinkIsStored_ShouldEmptySubsidiary()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var provider = BuildServiceProvider();
+        var (parent, child) = await SaveParentAndChildAsync(provider);
+        await SaveSubsidiaryAsync(provider, NewSubsidiary(parent.Id, child.Id));
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<PostgresDbContext>();
+        (await context.Subsidiaries.AnyAsync(cancellationToken)).Should().BeTrue();
+
+        await PostgresTestDataFixture.ClearAsync(context, cancellationToken);
+
+        (await context.Subsidiaries.AnyAsync(cancellationToken)).Should().BeFalse();
+    }
+
+    private static async Task<(Organisation Parent, Organisation Child)> SaveParentAndChildAsync(
+        ServiceProvider provider
+    )
+    {
+        var parent = NewOrganisation();
+        var child = NewOrganisation();
+        await SaveOrganisationAsync(provider, parent);
+        await SaveOrganisationAsync(provider, child);
+        return (parent, child);
     }
 
     private static async Task SaveOrganisationAsync(ServiceProvider provider, Organisation organisation)
