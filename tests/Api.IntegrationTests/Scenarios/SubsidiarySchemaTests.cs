@@ -90,7 +90,6 @@ public class SubsidiarySchemaTests : IntegrationTestBase
         }
     }
 
-    // ON DELETE RESTRICT keeps an organisation that is the parent or the child of a link from being deleted
     [Theory]
     [InlineData(true, "fk_subsidiary_parent_organisation")]
     [InlineData(false, "fk_subsidiary_child_organisation")]
@@ -116,7 +115,6 @@ public class SubsidiarySchemaTests : IntegrationTestBase
         await ShouldViolateAsync(save, constraintName);
     }
 
-    // ck_subsidiary_not_self rejects a link whose parent is its own child
     [Fact]
     public async Task Subsidiary_WithParentAsChild_IsRejectedByCheckConstraint()
     {
@@ -128,7 +126,6 @@ public class SubsidiarySchemaTests : IntegrationTestBase
         await ShouldViolateAsync(save, "ck_subsidiary_not_self");
     }
 
-    // ck_subsidiary_valid_to rejects a link whose valid_to is earlier than its valid_from
     [Fact]
     public async Task Subsidiary_WithValidToBeforeValidFrom_IsRejectedByCheckConstraint()
     {
