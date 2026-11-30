@@ -65,4 +65,44 @@
       <column name="child_organisation_id" />
     </createIndex>
   </changeSet>
+
+  <changeSet id="1.6-ck-subsidiary-service" author="waste-organisations">
+    <sql>
+      ALTER TABLE subsidiary ADD CONSTRAINT ck_subsidiary_service CHECK (service IN ('rpd'));
+    </sql>
+    <rollback>
+      <sql>ALTER TABLE subsidiary DROP CONSTRAINT ck_subsidiary_service;</sql>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="1.6-ck-subsidiary-not-self" author="waste-organisations">
+    <sql>
+      ALTER TABLE subsidiary ADD CONSTRAINT ck_subsidiary_not_self CHECK (parent_organisation_id &lt;&gt; child_organisation_id);
+    </sql>
+    <rollback>
+      <sql>ALTER TABLE subsidiary DROP CONSTRAINT ck_subsidiary_not_self;</sql>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="1.6-ck-subsidiary-valid-to" author="waste-organisations">
+    <sql>
+      ALTER TABLE subsidiary ADD CONSTRAINT ck_subsidiary_valid_to CHECK (valid_to IS NULL OR valid_to &gt;= valid_from);
+    </sql>
+    <rollback>
+      <sql>ALTER TABLE subsidiary DROP CONSTRAINT ck_subsidiary_valid_to;</sql>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="1.6-ux-subsidiary-current" author="waste-organisations">
+    <sql>
+      CREATE UNIQUE INDEX ux_subsidiary_current ON subsidiary (child_organisation_id, service) WHERE valid_to IS NULL;
+    </sql>
+    <rollback>
+      <sql>DROP INDEX ux_subsidiary_current;</sql>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="1.6-tag-v1.6.0" author="waste-organisations">
+    <tagDatabase tag="v1.6.0" />
+  </changeSet>
 </databaseChangeLog>

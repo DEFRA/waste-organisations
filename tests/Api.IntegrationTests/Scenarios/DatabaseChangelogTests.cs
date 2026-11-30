@@ -32,6 +32,7 @@ public class DatabaseChangelogTests : IntegrationTestBase
     // - v1.3.0: the GDS address columns and the fourteen-column ux_address_values
     // - v1.4.0: the GDS checks and the six-column ux_address_values
     // - v1.5.0: the unique filtered ux_organisation_companies_house_number
+    // - v1.6.0: the subsidiary table with its checks and the unique filtered ux_subsidiary_current
     [Theory]
     [InlineData("v1.0.0")]
     [InlineData("v1.1.0")]
@@ -39,6 +40,7 @@ public class DatabaseChangelogTests : IntegrationTestBase
     [InlineData("v1.3.0")]
     [InlineData("v1.4.0")]
     [InlineData("v1.5.0")]
+    [InlineData("v1.6.0")]
     public async Task DatabaseChangelog_ShouldHoldTag(string tag)
     {
         await using var provider = BuildServiceProvider();
