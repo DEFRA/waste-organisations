@@ -59,8 +59,11 @@ public class PostgresTestDataFixture : IAsyncLifetime
             );
     }
 
-    // No CASCADE: a table that references one of these three makes the truncate fail, so it gets
-    // added to this list on purpose, never cleared by accident (spec 0009, Decisions, "What to clear")
+    // No CASCADE: a table that references one of these makes the truncate fail, so it gets added to this
+    // list on purpose, never cleared by accident (spec 0009, Decisions, "What to clear"; spec 0010, Decisions)
     public static Task ClearAsync(PostgresDbContext context, CancellationToken cancellationToken) =>
-        context.Database.ExecuteSqlAsync($"TRUNCATE organisation_address, organisation, address", cancellationToken);
+        context.Database.ExecuteSqlAsync(
+            $"TRUNCATE subsidiary, organisation_address, organisation, address",
+            cancellationToken
+        );
 }

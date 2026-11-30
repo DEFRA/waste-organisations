@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+  <changeSet id="1.6-create-subsidiary" author="waste-organisations">
+    <createTable tableName="subsidiary">
+      <column name="id" type="uuid">
+        <constraints primaryKey="true" nullable="false" />
+      </column>
+      <column name="parent_organisation_id" type="uuid">
+        <constraints nullable="false" />
+      </column>
+      <column name="child_organisation_id" type="uuid">
+        <constraints nullable="false" />
+      </column>
+      <column name="external_subsidiary_id" type="text" />
+      <column name="service" type="text">
+        <constraints nullable="false" />
+      </column>
+      <column name="valid_from" type="date">
+        <constraints nullable="false" />
+      </column>
+      <column name="valid_to" type="date" />
+      <column name="created_at" type="timestamptz">
+        <constraints nullable="false" />
+      </column>
+      <column name="updated_at" type="timestamptz">
+        <constraints nullable="false" />
+      </column>
+    </createTable>
+  </changeSet>
+
+  <changeSet id="1.6-fk-subsidiary-parent-organisation" author="waste-organisations">
+    <addForeignKeyConstraint
+      constraintName="fk_subsidiary_parent_organisation"
+      baseTableName="subsidiary"
+      baseColumnNames="parent_organisation_id"
+      referencedTableName="organisation"
+      referencedColumnNames="id"
+      onDelete="RESTRICT"
+    />
+  </changeSet>
+
+  <changeSet id="1.6-fk-subsidiary-child-organisation" author="waste-organisations">
+    <addForeignKeyConstraint
+      constraintName="fk_subsidiary_child_organisation"
+      baseTableName="subsidiary"
+      baseColumnNames="child_organisation_id"
+      referencedTableName="organisation"
+      referencedColumnNames="id"
+      onDelete="RESTRICT"
+    />
+  </changeSet>
+
+  <changeSet id="1.6-ix-subsidiary-parent-organisation-id" author="waste-organisations">
+    <createIndex indexName="ix_subsidiary_parent_organisation_id" tableName="subsidiary">
+      <column name="parent_organisation_id" />
+    </createIndex>
+  </changeSet>
+
+  <changeSet id="1.6-ix-subsidiary-child-organisation-id" author="waste-organisations">
+    <createIndex indexName="ix_subsidiary_child_organisation_id" tableName="subsidiary">
+      <column name="child_organisation_id" />
+    </createIndex>
+  </changeSet>
+</databaseChangeLog>
