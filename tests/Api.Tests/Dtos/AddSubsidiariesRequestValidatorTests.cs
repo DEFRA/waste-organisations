@@ -103,6 +103,7 @@ public class AddSubsidiariesRequestValidatorTests
 
     [Theory]
     [InlineData(null, "The joinerDate field is required.")]
+    [InlineData(" ", "The joinerDate field is required.")]
     [InlineData("2026-13-01", "The joinerDate field must be a date in the form YYYY-MM-DD.")]
     [InlineData("01/09/2026", "The joinerDate field must be a date in the form YYYY-MM-DD.")]
     [InlineData("2026-09-01T00:00:00Z", "The joinerDate field must be a date in the form YYYY-MM-DD.")]
