@@ -164,6 +164,105 @@
           }
         }
       }
+    },
+    "/organisations/{id}/subsidiaries/{service}": {
+      "post": {
+        "tags": [
+          "Subsidiaries"
+        ],
+        "summary": "Add subsidiaries to organisation",
+        "description": "Link stored organisations to the parent organisation of the path as its subsidiaries in the waste service of the path, with each joinerDate as the start of its link. An unknown parent or service gives 404. An organisationId that no organisation has gives 400 under its item.",
+        "operationId": "AddSubsidiaries",
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "description": "Selects v2 of the API: `application/vnd.defra.waste-organisations+json; version=2`. Without it, or with `version=1`, the request is served v1.",
+            "required": true,
+            "schema": {
+              "enum": [
+                "application/vnd.defra.waste-organisations+json; version=2"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "rpd"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddSubsidiariesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddSubsidiariesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable: the `Accept` header asks for an unsupported or malformed API version.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -294,6 +393,39 @@
           "CORRESPONDENCE"
         ],
         "description": "A kind of address an organisation has."
+      },
+      "AddSubsidiariesRequest": {
+        "required": [
+          "subsidiaries"
+        ],
+        "type": "object",
+        "properties": {
+          "subsidiaries": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubsidiaryRequest"
+            },
+            "description": "One or more subsidiaries, with no upper limit. An `organisationId` may appear in one\nitem only."
+          }
+        },
+        "description": "The body of `POST /organisations/{id}/subsidiaries/{service}`: the organisations to link\nto the parent of the path as its subsidiaries in the service of the path."
+      },
+      "AddSubsidiariesResponse": {
+        "required": [
+          "subsidiaries"
+        ],
+        "type": "object",
+        "properties": {
+          "subsidiaries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubsidiaryResponse"
+            },
+            "description": "The current link of each subsidiary of the request."
+          }
+        },
+        "description": "The body of a `201` from `POST /organisations/{id}/subsidiaries/{service}`: one item\nfor each item of the request, in request order."
       },
       "CreateOrganisationRequest": {
         "required": [
@@ -641,12 +773,70 @@
           "GB-NIR"
         ],
         "description": "The nation whose regulator an organisation deals with, as an ISO 3166-2:GB code. For an\noverseas organisation this is not where it is based."
+      },
+      "SubsidiaryRequest": {
+        "required": [
+          "organisationId",
+          "joinerDate"
+        ],
+        "type": "object",
+        "properties": {
+          "organisationId": {
+            "type": "string",
+            "description": "The id of a stored organisation, as a GUID, which becomes the subsidiary. Must not be the\n`id` of the path.",
+            "format": "uuid"
+          },
+          "joinerDate": {
+            "type": "string",
+            "description": "The date the subsidiary joined the parent, as a calendar date in the form `YYYY-MM-DD`,\nstored as the start of the link. No range is checked.",
+            "format": "date"
+          }
+        },
+        "description": "A stored organisation to link to the parent as a subsidiary, and the date it joined the parent.\nBoth values are bound as strings, so a value in the wrong format is a validation error under its\nJSON path and not an unreadable body."
+      },
+      "SubsidiaryResponse": {
+        "required": [
+          "organisationId",
+          "joinerDate",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "organisationId": {
+            "type": "string",
+            "description": "The id of the organisation that is the subsidiary.",
+            "format": "uuid"
+          },
+          "joinerDate": {
+            "type": "string",
+            "description": "The date the subsidiary joined the parent: the start of its current link.",
+            "format": "date"
+          },
+          "status": {
+            "enum": [
+              "CREATED"
+            ],
+            "type": "string",
+            "description": "What the call did to the link, such as `CREATED`."
+          },
+          "externalSubsidiaryId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The id another system gives the link; absent when the link has none."
+          }
+        },
+        "description": "The current link of one request item to the parent, and what the call did to it. Null members\nare omitted rather than written as null."
       }
     }
   },
   "tags": [
     {
       "name": "Organisations"
+    },
+    {
+      "name": "Subsidiaries"
     }
   ]
 }

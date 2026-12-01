@@ -1,5 +1,6 @@
 using Defra.WasteOrganisations.Api.Endpoints.Organisations;
 using Defra.WasteOrganisations.Api.Endpoints.Organisations.Registrations;
+using Defra.WasteOrganisations.Api.Endpoints.Organisations.Subsidiaries;
 
 namespace Defra.WasteOrganisations.Api.Endpoints;
 
@@ -16,5 +17,7 @@ public static class Endpoints
 
         app.MapOrganisationsPost();
         app.MapOrganisationsGetDetails();
+
+        app.MapSubsidiariesPost();
     }
 }
