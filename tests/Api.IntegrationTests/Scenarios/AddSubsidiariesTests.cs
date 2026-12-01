@@ -273,51 +273,20 @@ public class AddSubsidiariesTests : IntegrationTestBase
     private static async Task<(Guid ParentId, Guid ChildId)> CreateParentAndChildAsync() =>
         (await CreateOrganisationAsync(), await CreateOrganisationAsync());
 
-    private static async Task<Guid> CreateOrganisationAsync()
-    {
-        var body = new
-        {
-            organisation = new
-            {
-                name = "Acme Waste Ltd",
-                companiesHouseNumber = CompaniesHouseNumbers.Generate(),
-                regulatorNation = "GB-ENG",
-                organisationType = "LTD",
-                addresses = new[] { Address(NewSuffix(), "REGISTERED") },
-            },
-        };
-        var response = await PostAsync(body);
-        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        response.StatusCode.Should().Be(HttpStatusCode.Created, content);
-
-        var created = await response.Content.ReadFromJsonAsync<CreateOrganisationResponse>(
-            TestContext.Current.CancellationToken
-        );
-
-        return created!.Organisation.Id;
-    }
-
-    private static async Task<HttpResponseMessage> AddAsync(
+    private static Task<HttpResponseMessage> AddAsync(
         Guid parentId,
         string service,
         object body,
         string? accept = AcceptV2,
         HttpClient? client = null
-    )
-    {
-        using var defaultClient = CreateClient();
-        using var request = new HttpRequestMessage(
+    ) =>
+        SendAsync(
             HttpMethod.Post,
-            Testing.Endpoints.Organisations.SubsidiariesPost(parentId.ToString(), service)
-        )
-        {
-            Content = JsonContent.Create(body),
-        };
-        if (accept is not null)
-            request.Headers.TryAddWithoutValidation("Accept", accept);
-
-        return await (client ?? defaultClient).SendAsync(request, TestContext.Current.CancellationToken);
-    }
+            Testing.Endpoints.Organisations.SubsidiariesPost(parentId.ToString(), service),
+            JsonContent.Create(body),
+            accept,
+            client
+        );
 
     private static async Task ShouldStoreNothingAsync(Guid parentId, Guid childId)
     {

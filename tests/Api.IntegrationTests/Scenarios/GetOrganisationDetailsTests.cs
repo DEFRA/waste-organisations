@@ -346,19 +346,11 @@ public class GetOrganisationDetailsTests : IntegrationTestBase
         return (created!.Organisation, response.Headers.Location!.OriginalString);
     }
 
-    private static async Task<HttpResponseMessage> GetAsync(
+    private static Task<HttpResponseMessage> GetAsync(
         string path,
         string? accept = AcceptV2,
         HttpClient? client = null
-    )
-    {
-        using var defaultClient = CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, path);
-        if (accept is not null)
-            request.Headers.TryAddWithoutValidation("Accept", accept);
-
-        return await (client ?? defaultClient).SendAsync(request, TestContext.Current.CancellationToken);
-    }
+    ) => SendAsync(HttpMethod.Get, path, accept: accept, client: client);
 
     private static async Task<OrganisationDetailsResponse> ReadOrganisationAsync(HttpResponseMessage response) =>
         (
