@@ -9,10 +9,10 @@ namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
 public class DatabaseChangelogTests : IntegrationTestBase
 {
     // This resolves the context from AddPostgres and queries through it, connecting from the host
-    // to the Compose Postgres the way the API does under dotnet run. The five organisation entities
+    // to the Compose Postgres the way the API does under dotnet run. The six organisation entities
     // are the ones PostgresDbContext maps onto the Liquibase changelog tables
     [Fact]
-    public async Task PostgresDbContext_ShouldConnectAndMapFiveEntities()
+    public async Task PostgresDbContext_ShouldConnectAndMapSixEntities()
     {
         await using var provider = BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -21,7 +21,7 @@ public class DatabaseChangelogTests : IntegrationTestBase
         var canConnect = await context.Database.CanConnectAsync(TestContext.Current.CancellationToken);
 
         canConnect.Should().BeTrue();
-        context.Model.GetEntityTypes().Should().HaveCount(5);
+        context.Model.GetEntityTypes().Should().HaveCount(6);
     }
 
     // Each tag is the last changeset of its changelog, so finding it proves that changelog applied
@@ -32,6 +32,7 @@ public class DatabaseChangelogTests : IntegrationTestBase
     // - v1.3.0: the GDS address columns and the fourteen-column ux_address_values
     // - v1.4.0: the GDS checks and the six-column ux_address_values
     // - v1.5.0: the unique filtered ux_organisation_companies_house_number
+    // - v1.6.0: the subsidiary table with its checks and the unique filtered ux_subsidiary_current
     [Theory]
     [InlineData("v1.0.0")]
     [InlineData("v1.1.0")]
@@ -39,6 +40,7 @@ public class DatabaseChangelogTests : IntegrationTestBase
     [InlineData("v1.3.0")]
     [InlineData("v1.4.0")]
     [InlineData("v1.5.0")]
+    [InlineData("v1.6.0")]
     public async Task DatabaseChangelog_ShouldHoldTag(string tag)
     {
         await using var provider = BuildServiceProvider();

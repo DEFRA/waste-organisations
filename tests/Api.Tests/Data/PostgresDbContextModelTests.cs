@@ -62,6 +62,21 @@ public class PostgresDbContextModelTests
                     "updated_at",
                 ]
             },
+            {
+                typeof(Subsidiary),
+                "subsidiary",
+                [
+                    "id",
+                    "parent_organisation_id",
+                    "child_organisation_id",
+                    "external_subsidiary_id",
+                    "service",
+                    "valid_from",
+                    "valid_to",
+                    "created_at",
+                    "updated_at",
+                ]
+            },
         };
 
     [Theory]
@@ -95,7 +110,7 @@ public class PostgresDbContextModelTests
 
         var foreignKeys = context.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()).ToList();
 
-        foreignKeys.Should().HaveCount(4);
+        foreignKeys.Should().HaveCount(6);
         foreignKeys.Should().AllSatisfy(fk => fk.DeleteBehavior.Should().Be(DeleteBehavior.Restrict));
     }
 
@@ -131,6 +146,29 @@ public class PostgresDbContextModelTests
         index.IsUnique.Should().BeTrue();
         index.GetFilter().Should().Be("companies_house_number IS NOT NULL");
         index.Properties.Select(p => p.GetColumnName()).Should().Equal("companies_house_number");
+    }
+
+    [Fact]
+    public void Subsidiary_ShouldMapValidFromAndValidToAsDates()
+    {
+        using var context = CreateContext();
+        var entityType = context.Model.FindEntityType(typeof(Subsidiary))!;
+
+        entityType.FindProperty(nameof(Subsidiary.ValidFrom))!.GetColumnType().Should().Be("date");
+        entityType.FindProperty(nameof(Subsidiary.ValidTo))!.GetColumnType().Should().Be("date");
+    }
+
+    [Fact]
+    public void Subsidiary_ShouldHaveUniqueFilteredIndexOnCurrentLink()
+    {
+        using var context = CreateContext();
+        var entityType = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Subsidiary))!;
+
+        var index = entityType.GetIndexes().Single(i => i.GetDatabaseName() == "ux_subsidiary_current");
+
+        index.IsUnique.Should().BeTrue();
+        index.GetFilter().Should().Be("valid_to IS NULL");
+        index.Properties.Select(p => p.GetColumnName()).Should().Equal("child_organisation_id", "service");
     }
 
     [Fact]

@@ -52,6 +52,8 @@ The Postgres schema is managed by the [Liquibase](https://docs.liquibase.com) ch
 
 `db.changelog-1.5.xml` adds the unique index `ux_organisation_companies_house_number` on `organisation.companies_house_number`, filtered to rows that have a number, so two organisations cannot hold the same Companies House number and any number of organisations can hold none.
 
+`db.changelog-1.6.xml` adds the `subsidiary` table, one row for each link between a parent and a subsidiary organisation in a service, with two foreign keys to `organisation` (`fk_subsidiary_parent_organisation` and `fk_subsidiary_child_organisation`), three checks (`ck_subsidiary_service`: the service is `rpd`; `ck_subsidiary_not_self`: an organisation is not its own subsidiary; `ck_subsidiary_valid_to`: `valid_to` is not before `valid_from`), and the unique index `ux_subsidiary_current` on `child_organisation_id` and `service`, filtered to rows with no `valid_to`, so a subsidiary has at most one current parent in a service.
+
 To change the schema:
 
 - Add a new `changelog/db.changelog-1.N.xml` file (the next number after the latest one) containing the new changesets.
@@ -113,7 +115,7 @@ dotnet build tests/Api.IntegrationTests/Api.IntegrationTests.csproj
 dotnet test --test-modules tests/Api.IntegrationTests/bin/Debug/net10.0/Api.IntegrationTests.dll --no-build
 ```
 
-The integration tests empty `organisation_address`, `organisation` and `address` at the start of each run, and only on the Compose database.
+The integration tests empty `subsidiary`, `organisation_address`, `organisation` and `address` at the start of each run, and only on the Compose database.
 
 Running v1 API tests (with the API running in Docker):
 
