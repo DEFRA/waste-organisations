@@ -11,7 +11,7 @@ public class Subsidiary : ITimestamped
     public Guid ParentOrganisationId { get; set; }
     public Guid ChildOrganisationId { get; set; }
     public string? ExternalSubsidiaryId { get; set; }
-    public string Service { get; set; } = null!;
+    public string Service { get; set; } = null!; // Never null in a stored row: the column is NOT NULL
     public DateOnly ValidFrom { get; set; }
     public DateOnly? ValidTo { get; set; }
     public DateTime CreatedAt { get; set; }
