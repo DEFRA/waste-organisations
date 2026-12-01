@@ -45,5 +45,7 @@ public static class Endpoints
 
         public static string RegistrationsDelete(Guid id, string type, string registrationYear) =>
             RegistrationsPut(id, type, registrationYear);
+
+        public static string SubsidiariesPost(string id, string service) => $"{Get(id)}/subsidiaries/{service}";
     }
 }
