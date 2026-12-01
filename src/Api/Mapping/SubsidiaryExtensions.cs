@@ -65,9 +65,11 @@ public static class SubsidiaryExtensions
             .ToDictionary(
                 item =>
                     $"{AddSubsidiariesRequest.SubsidiariesMember}[{item.index}].{SubsidiaryRequest.OrganisationIdMember}",
-                _ => new[] { "No organisation has this id." }
+                _ => OrganisationNotFoundMessages
             );
     }
+
+    private static readonly string[] OrganisationNotFoundMessages = ["No organisation has this id."];
 
     private static InvalidOperationException NotValidated() =>
         new("The add-subsidiaries request has not passed validation.");
