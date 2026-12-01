@@ -39,6 +39,18 @@ public class SubsidiaryServiceTests
     }
 
     [Fact]
+    public async Task AddAsync_WhenTheParentAndASubsidiaryAreMissing_ShouldGiveParentOrganisationNotFound()
+    {
+        Subject.ParentExists = false;
+        IReadOnlyList<SubsidiaryToAdd> subsidiaries = [new(Guid.CreateVersion7(), FirstJoinerDate)];
+
+        var result = await AddAsync(subsidiaries);
+
+        result.Should().BeOfType<ParentOrganisationNotFound>();
+        Context.Saves.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task AddAsync_WhenOneOfTwoSubsidiariesIsMissing_ShouldGiveThatIdOnlyAndSaveNothing()
     {
         var missingId = Guid.CreateVersion7();
@@ -122,6 +134,10 @@ public class SubsidiaryServiceTests
         var entry = Logger.Entries.Should().ContainSingle().Subject;
         entry.Level.Should().Be(LogLevel.Information);
         entry.Message.Should().Contain(ParentId.ToString()).And.Contain($"'{Service}'").And.Contain("Added 2 ");
+        entry
+            .Message.Should()
+            .NotContain(subsidiaries[0].OrganisationId.ToString())
+            .And.NotContain(subsidiaries[1].OrganisationId.ToString());
     }
 
     private static void ShouldBeNewLink(Subsidiary link, SubsidiaryToAdd subsidiary)
