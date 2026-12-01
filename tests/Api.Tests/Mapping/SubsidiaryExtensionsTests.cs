@@ -1,0 +1,169 @@
+using System.Text.Json;
+using AwesomeAssertions;
+using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
+using Defra.WasteOrganisations.Api.Dtos;
+using Defra.WasteOrganisations.Api.Mapping;
+using Defra.WasteOrganisations.Api.Services;
+
+namespace Defra.WasteOrganisations.Api.Tests.Mapping;
+
+public class SubsidiaryExtensionsTests
+{
+    private static readonly Guid FirstId = Guid.Parse("0199c0f6-1f7a-7c8e-9f3a-5b2d8c4e7a10");
+    private static readonly Guid SecondId = Guid.Parse("0199c0f6-2a3b-7d4e-8f5a-6c7d8e9f0a1b");
+    private static readonly Guid ThirdId = Guid.Parse("0199c0f6-3b4c-7e5f-9a6b-7d8e9f0a1b2c");
+
+    [Fact]
+    public void ToSubsidiariesToAdd_ShouldKeepRequestOrder()
+    {
+        var request = Request(
+            (SecondId.ToString(), "2026-10-15"),
+            (FirstId.ToString(), "2026-09-01"),
+            (ThirdId.ToString(), "2027-01-31")
+        );
+
+        var subsidiaries = request.ToSubsidiariesToAdd();
+
+        subsidiaries
+            .Should()
+            .Equal(
+                new SubsidiaryToAdd(SecondId, new DateOnly(2026, 10, 15)),
+                new SubsidiaryToAdd(FirstId, new DateOnly(2026, 9, 1)),
+                new SubsidiaryToAdd(ThirdId, new DateOnly(2027, 1, 31))
+            );
+    }
+
+    [Fact]
+    public void ToSubsidiariesToAdd_WithOuterSpaces_ShouldParseBothValues()
+    {
+        var request = Request(($"  {FirstId}  ", " 2026-09-01 "));
+
+        var subsidiaries = request.ToSubsidiariesToAdd();
+
+        subsidiaries.Should().Equal(new SubsidiaryToAdd(FirstId, new DateOnly(2026, 9, 1)));
+    }
+
+    [Fact]
+    public void ToSubsidiariesToAdd_WithNoSubsidiaries_ShouldThrow()
+    {
+        var request = new AddSubsidiariesRequest { Subsidiaries = null };
+
+        var act = () => request.ToSubsidiariesToAdd();
+
+        act.Should().Throw<InvalidOperationException>();
+    }
+
+    [Theory]
+    [InlineData("not-a-guid", "2026-09-01")]
+    [InlineData("0199c0f6-1f7a-7c8e-9f3a-5b2d8c4e7a10", "01/09/2026")]
+    public void ToSubsidiariesToAdd_WithAnUnparsableItem_ShouldThrow(string organisationId, string joinerDate)
+    {
+        var request = Request((organisationId, joinerDate));
+
+        var act = () => request.ToSubsidiariesToAdd();
+
+        act.Should().Throw<InvalidOperationException>();
+    }
+
+    [Fact]
+    public void ToResponse_ShouldKeepOrderAndGiveTheJoinerDateAndStatusOfEachLink()
+    {
+        var result = new SubsidiariesAdded([
+            new AddedSubsidiary(Link(SecondId, new DateOnly(2026, 10, 15)), SubsidiaryStatus.Created),
+            new AddedSubsidiary(Link(FirstId, new DateOnly(2026, 9, 1)), SubsidiaryStatus.Created),
+        ]);
+
+        var response = result.ToResponse();
+
+        response
+            .Subsidiaries.Should()
+            .Equal(
+                new SubsidiaryResponse
+                {
+                    OrganisationId = SecondId,
+                    JoinerDate = new DateOnly(2026, 10, 15),
+                    Status = "CREATED",
+                },
+                new SubsidiaryResponse
+                {
+                    OrganisationId = FirstId,
+                    JoinerDate = new DateOnly(2026, 9, 1),
+                    Status = "CREATED",
+                }
+            );
+    }
+
+    [Fact]
+    public void ToResponse_WhenSerialised_WithNoExternalSubsidiaryId_ShouldOmitIt()
+    {
+        var result = new SubsidiariesAdded([
+            new AddedSubsidiary(Link(FirstId, new DateOnly(2026, 9, 1)), SubsidiaryStatus.Created),
+        ]);
+
+        var json = JsonSerializer.SerializeToElement(result.ToResponse());
+
+        var item = json.GetProperty("subsidiaries")[0];
+        item.TryGetProperty("externalSubsidiaryId", out _).Should().BeFalse();
+        item.GetProperty("organisationId").GetString().Should().Be(FirstId.ToString());
+        item.GetProperty("joinerDate").GetString().Should().Be("2026-09-01");
+        item.GetProperty("status").GetString().Should().Be("CREATED");
+    }
+
+    [Fact]
+    public void ToResponse_WhenSerialised_WithAnExternalSubsidiaryId_ShouldGiveIt()
+    {
+        var link = Link(FirstId, new DateOnly(2026, 9, 1));
+        link.ExternalSubsidiaryId = "EXT-001";
+        var result = new SubsidiariesAdded([new AddedSubsidiary(link, SubsidiaryStatus.Created)]);
+
+        var json = JsonSerializer.SerializeToElement(result.ToResponse());
+
+        json.GetProperty("subsidiaries")[0].GetProperty("externalSubsidiaryId").GetString().Should().Be("EXT-001");
+    }
+
+    [Fact]
+    public void ToNotFoundErrors_ShouldKeyOnlyTheItemsOfTheMissingIds()
+    {
+        var subsidiaries = new[]
+        {
+            new SubsidiaryToAdd(FirstId, new DateOnly(2026, 9, 1)),
+            new SubsidiaryToAdd(SecondId, new DateOnly(2026, 9, 1)),
+            new SubsidiaryToAdd(ThirdId, new DateOnly(2026, 9, 1)),
+        };
+        var result = new SubsidiaryOrganisationsNotFound([FirstId, ThirdId]);
+
+        var errors = result.ToNotFoundErrors(subsidiaries);
+
+        errors
+            .Should()
+            .BeEquivalentTo(
+                new Dictionary<string, string[]>
+                {
+                    ["subsidiaries[0].organisationId"] = ["No organisation has this id."],
+                    ["subsidiaries[2].organisationId"] = ["No organisation has this id."],
+                }
+            );
+    }
+
+    private static AddSubsidiariesRequest Request(params (string OrganisationId, string JoinerDate)[] items) =>
+        new()
+        {
+            Subsidiaries = items
+                .Select(item => new SubsidiaryRequest
+                {
+                    OrganisationId = item.OrganisationId,
+                    JoinerDate = item.JoinerDate,
+                })
+                .ToList(),
+        };
+
+    private static Subsidiary Link(Guid childOrganisationId, DateOnly validFrom) =>
+        new()
+        {
+            Id = Guid.CreateVersion7(),
+            ParentOrganisationId = Guid.CreateVersion7(),
+            ChildOrganisationId = childOrganisationId,
+            Service = "rpd",
+            ValidFrom = validFrom,
+        };
+}
