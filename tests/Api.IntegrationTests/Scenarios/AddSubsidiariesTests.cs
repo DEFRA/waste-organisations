@@ -170,7 +170,7 @@ public class AddSubsidiariesTests : IntegrationTestBase
         var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest, content);
-        response.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");
+        (response.Content.Headers.ContentType?.MediaType).Should().Be("application/problem+json");
         JsonNode.Parse(content)!["errors"]!
             .AsObject()
             .Select(error => error.Key)
