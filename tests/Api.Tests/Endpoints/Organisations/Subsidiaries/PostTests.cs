@@ -1,9 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Services;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 
@@ -110,6 +113,154 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
             .AddAsync(s_parentId, "rpd", Arg.Any<IReadOnlyList<SubsidiaryToAdd>>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task WhenBodyInvalid_ShouldBeValidationProblemAndNotCallTheService()
+    {
+        var response = await SendPost(
+            s_parentId.ToString(),
+            "rpd",
+            new { subsidiaries = new[] { new { organisationId = s_firstId.ToString(), joinerDate = "2026-13-01" } } }
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (response.Content.Headers.ContentType?.MediaType).Should().Be("application/problem+json");
+        var problem = await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(
+            TestContext.Current.CancellationToken
+        );
+        problem!.Errors.Keys.Should().BeEquivalentTo("subsidiaries[0].joinerDate");
+        await ShouldNotHaveCalledTheService();
+    }
+
+    [Theory]
+    [InlineData("{\"subsidiaries\": ")]
+    [InlineData(
+        """{"subsidiaries":[{"organisationId":"0199c0f6-1f7a-7c8e-9f3a-5b2d8c4e7a10","joinerDate":20260901}]}"""
+    )]
+    [InlineData("")]
+    public async Task WhenBodyUnreadable_ShouldBeBadRequestWithDetail(string body)
+    {
+        var response = await SendPost(
+            s_parentId.ToString(),
+            "rpd",
+            new StringContent(body, Encoding.UTF8, "application/json")
+        );
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (response.Content.Headers.ContentType?.MediaType).Should().Be("application/problem+json");
+        var problem = JsonNode.Parse(content)!.AsObject();
+        problem["detail"]!.GetValue<string>().Should().NotBeNullOrWhiteSpace();
+        problem.ContainsKey("errors").Should().BeFalse();
+        await ShouldNotHaveCalledTheService();
+    }
+
+    [Fact]
+    public async Task WhenContentTypeIsNotJson_ShouldBeUnsupportedMediaType()
+    {
+        var response = await SendPost(
+            s_parentId.ToString(),
+            "rpd",
+            new StringContent("subsidiaries", Encoding.UTF8, "text/plain")
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnsupportedMediaType);
+        await ShouldNotHaveCalledTheService();
+    }
+
+    [Fact]
+    public async Task WhenNoCredentials_ShouldBeUnauthorizedWithEmptyBody()
+    {
+        var response = await SendPost(
+            s_parentId.ToString(),
+            "rpd",
+            TwoSubsidiaries(),
+            CreateClient(addAuthorizationHeader: false)
+        );
+
+        await ShouldBeEmpty(response, HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task WhenReadOnlyCredentials_ShouldBeForbiddenWithEmptyBody()
+    {
+        var response = await SendPost(
+            s_parentId.ToString(),
+            "rpd",
+            TwoSubsidiaries(),
+            CreateClient(testUser: TestUser.ReadOnly)
+        );
+
+        await ShouldBeEmpty(response, HttpStatusCode.Forbidden);
+    }
+
+    // v1 has no endpoint on this path, so routing matches nothing
+    [Theory]
+    [InlineData(null)]
+    [InlineData($"{MediaType}; version=1")]
+    public async Task WhenVersion2NotRequested_ShouldBeNotFoundWithEmptyBody(string? acceptHeaderValue)
+    {
+        var response = await SendPost(
+            s_parentId.ToString(),
+            "rpd",
+            TwoSubsidiaries(),
+            acceptHeaderValue: acceptHeaderValue
+        );
+
+        await ShouldBeEmpty(response, HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task WhenVersion3Requested_ShouldBeNotAcceptable()
+    {
+        var response = await SendPost(
+            s_parentId.ToString(),
+            "rpd",
+            TwoSubsidiaries(),
+            acceptHeaderValue: $"{MediaType}; version=3"
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotAcceptable);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(TestContext.Current.CancellationToken);
+        problem!.Detail.Should().Be("Unsupported API version");
+        await ShouldNotHaveCalledTheService();
+    }
+
+    [Theory]
+    [InlineData("0199c0f5-9d8c-7b6a-8e4d-3c2b1a0f9e8d", "dwt", true)]
+    [InlineData("0199c0f5-9d8c-7b6a-8e4d-3c2b1a0f9e8d", "dwt", false)]
+    [InlineData("not-a-guid", "rpd", true)]
+    [InlineData("not-a-guid", "rpd", false)]
+    public async Task WhenRouteDoesNotMatch_ShouldBeNotFoundWithEmptyBody(string id, string service, bool authenticated)
+    {
+        var response = await SendPost(
+            id,
+            service,
+            TwoSubsidiaries(),
+            CreateClient(addAuthorizationHeader: authenticated)
+        );
+
+        await ShouldBeEmpty(response, HttpStatusCode.NotFound);
+    }
+
+    private async Task ShouldBeEmpty(HttpResponseMessage response, HttpStatusCode statusCode)
+    {
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(statusCode);
+        content.Should().BeEmpty();
+        await ShouldNotHaveCalledTheService();
+    }
+
+    private async Task ShouldNotHaveCalledTheService() =>
+        await MockSubsidiaryService
+            .DidNotReceive()
+            .AddAsync(
+                Arg.Any<Guid>(),
+                Arg.Any<string>(),
+                Arg.Any<IReadOnlyList<SubsidiaryToAdd>>(),
+                Arg.Any<CancellationToken>()
+            );
+
     private void GivenTheServiceReturns(AddSubsidiariesResult result) =>
         MockSubsidiaryService
             .AddAsync(
@@ -146,10 +297,18 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
             ValidFrom = joinerDate,
         };
 
-    private async Task<HttpResponseMessage> SendPost(
+    private Task<HttpResponseMessage> SendPost(
         string id,
         string service,
         object body,
+        HttpClient? client = null,
+        string? acceptHeaderValue = $"{MediaType}; version=2"
+    ) => SendPost(id, service, JsonContent.Create(body), client, acceptHeaderValue);
+
+    private async Task<HttpResponseMessage> SendPost(
+        string id,
+        string service,
+        HttpContent content,
         HttpClient? client = null,
         string? acceptHeaderValue = $"{MediaType}; version=2"
     )
@@ -160,7 +319,7 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
             Testing.Endpoints.Organisations.SubsidiariesPost(id, service)
         )
         {
-            Content = JsonContent.Create(body),
+            Content = content,
         };
 
         if (acceptHeaderValue is not null)
