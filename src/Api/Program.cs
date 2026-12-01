@@ -69,6 +69,7 @@ try
         options.AddDocumentTransformer<RequiredMembersDocumentTransformer>();
         options.AddOperationTransformer<AcceptHeaderOperationTransformer>();
         options.AddSchemaTransformer<CreateOrganisationSchemaTransformer>();
+        options.AddSchemaTransformer<AddSubsidiariesSchemaTransformer>();
     });
     builder.Services.AddAuthenticationAuthorization();
     builder.Services.AddApiVersioning();
