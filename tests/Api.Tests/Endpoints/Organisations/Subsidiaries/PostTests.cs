@@ -341,26 +341,18 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
         string? acceptHeaderValue = $"{MediaType}; version=2"
     ) => SendPost(id, service, JsonContent.Create(body), client, acceptHeaderValue);
 
-    private async Task<HttpResponseMessage> SendPost(
+    private Task<HttpResponseMessage> SendPost(
         string id,
         string service,
         HttpContent content,
         HttpClient? client = null,
         string? acceptHeaderValue = $"{MediaType}; version=2"
-    )
-    {
-        client ??= CreateClient();
-        var request = new HttpRequestMessage(
+    ) =>
+        SendAsync(
             HttpMethod.Post,
-            Testing.Endpoints.Organisations.SubsidiariesPost(id, service)
-        )
-        {
-            Content = content,
-        };
-
-        if (acceptHeaderValue is not null)
-            request.Headers.TryAddWithoutValidation("Accept", acceptHeaderValue);
-
-        return await client.SendAsync(request, TestContext.Current.CancellationToken);
-    }
+            Testing.Endpoints.Organisations.SubsidiariesPost(id, service),
+            content,
+            client,
+            acceptHeaderValue
+        );
 }

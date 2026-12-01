@@ -187,18 +187,15 @@ public class GetDetailsTests(ApiWebApplicationFactory factory, ITestOutputHelper
         };
     }
 
-    private async Task<HttpResponseMessage> SendGet(
+    private Task<HttpResponseMessage> SendGet(
         string id,
         HttpClient? client = null,
         string? acceptHeaderValue = $"{MediaType}; version=2"
-    )
-    {
-        client ??= CreateClient();
-        var request = new HttpRequestMessage(HttpMethod.Get, Testing.Endpoints.Organisations.Get(id));
-
-        if (acceptHeaderValue is not null)
-            request.Headers.TryAddWithoutValidation("Accept", acceptHeaderValue);
-
-        return await client.SendAsync(request, TestContext.Current.CancellationToken);
-    }
+    ) =>
+        SendAsync(
+            HttpMethod.Get,
+            Testing.Endpoints.Organisations.Get(id),
+            client: client,
+            acceptHeaderValue: acceptHeaderValue
+        );
 }
