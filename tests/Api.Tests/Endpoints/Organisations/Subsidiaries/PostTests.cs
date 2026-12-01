@@ -64,6 +64,42 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
     }
 
     [Fact]
+    public async Task WhenBodyHasUnknownMembers_ShouldBeCreated()
+    {
+        GivenTheServiceReturns(Added());
+
+        var response = await SendPost(
+            s_parentId.ToString(),
+            "rpd",
+            new
+            {
+                subsidiaries = new[]
+                {
+                    new
+                    {
+                        organisationId = s_firstId.ToString(),
+                        joinerDate = "2026-09-01",
+                        companyName = "Unknown",
+                    },
+                },
+                source = "Unknown",
+            }
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        await MockSubsidiaryService
+            .Received(1)
+            .AddAsync(
+                s_parentId,
+                "rpd",
+                Arg.Is<IReadOnlyList<SubsidiaryToAdd>>(items =>
+                    items.SequenceEqual(new[] { new SubsidiaryToAdd(s_firstId, s_firstJoinerDate) })
+                ),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
     public async Task WhenParentOrganisationNotFound_ShouldBeNotFoundWithEmptyBody()
     {
         GivenTheServiceReturns(new ParentOrganisationNotFound());
