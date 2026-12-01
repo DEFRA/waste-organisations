@@ -75,6 +75,7 @@ try
     builder.Services.AddTransient<IOrganisationService, OrganisationService>();
     builder.Services.AddTransient<OrganisationRegistrationService>();
     builder.Services.AddScoped<IPostgresOrganisationService, PostgresOrganisationService>();
+    builder.Services.AddScoped<ISubsidiaryService, SubsidiaryService>();
 
     var app = builder.Build();
 
