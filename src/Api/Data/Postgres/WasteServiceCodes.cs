@@ -10,4 +10,11 @@ public static class WasteServiceCodes
     public const string Rpd = "rpd";
 
     public static readonly IReadOnlyList<string> All = [Rpd];
+
+    /// <summary>
+    /// The stored code that equals <paramref name="value"/> without regard to case, or null when
+    /// no code does.
+    /// </summary>
+    public static string? Find(string? value) =>
+        All.FirstOrDefault(code => string.Equals(code, value, StringComparison.OrdinalIgnoreCase));
 }
