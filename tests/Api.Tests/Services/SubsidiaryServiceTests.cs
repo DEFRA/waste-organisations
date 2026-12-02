@@ -245,6 +245,7 @@ public class SubsidiaryServiceTests
         newLink.ValidTo.Should().BeNull();
         newLink.ExternalSubsidiaryId.Should().Be(ExternalSubsidiaryId);
         Subject.TransactionCalls.Should().Be(1);
+        Subject.SavesInTransaction.Should().Be(2);
     }
 
     [Fact]
@@ -290,6 +291,7 @@ public class SubsidiaryServiceTests
             .Equal((added[0].Link, EntityState.Added), (added[2].Link, EntityState.Added));
         unchangedLink.ValidTo.Should().BeNull();
         Subject.TransactionCalls.Should().Be(1);
+        Subject.SavesInTransaction.Should().Be(2);
     }
 
     [Fact]
@@ -302,6 +304,7 @@ public class SubsidiaryServiceTests
 
         Context.Saves.Should().ContainSingle();
         Subject.TransactionCalls.Should().Be(0);
+        Subject.SavesInTransaction.Should().Be(0);
     }
 
     [Fact]
@@ -826,6 +829,8 @@ public class SubsidiaryServiceTests
 
     private sealed class TestService(FakeContext context, RecordingLogger logger) : SubsidiaryService(context, logger)
     {
+        private readonly FakeContext _context = context;
+
         public bool ParentExists { get; set; } = true;
 
         /// <summary>The organisation ids the subsidiary look-up finds.</summary>
@@ -842,6 +847,9 @@ public class SubsidiaryServiceTests
 
         /// <summary>The number of calls that saved in a transaction.</summary>
         public int TransactionCalls { get; private set; }
+
+        /// <summary>The number of saves made inside the transaction delegate.</summary>
+        public int SavesInTransaction { get; private set; }
 
         /// <summary>The number of current-link look-ups.</summary>
         public int CurrentLinkLookupCount { get; private set; }
@@ -881,14 +889,17 @@ public class SubsidiaryServiceTests
         }
 
         // The fake context has no database to open a transaction on
-        protected override Task SaveInTransactionAsync(
+        protected override async Task SaveInTransactionAsync(
             Func<CancellationToken, Task> save,
             CancellationToken cancellationToken
         )
         {
             TransactionCalls++;
+            var savesBefore = _context.Saves.Count;
 
-            return save(cancellationToken);
+            await save(cancellationToken);
+
+            SavesInTransaction += _context.Saves.Count - savesBefore;
         }
 
         protected override Task<Guid?> FindCurrentParentIdAsync(
