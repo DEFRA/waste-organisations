@@ -4,6 +4,7 @@ using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Mapping;
 using Defra.WasteOrganisations.Api.Services;
 using Defra.WasteOrganisations.Api.Versioning;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Defra.WasteOrganisations.Api.Endpoints.Organisations.Subsidiaries;
@@ -55,7 +56,16 @@ public static class Post
             SubsidiaryOrganisationsNotFound notFound => TypedResults.ValidationProblem(
                 notFound.ToNotFoundErrors(subsidiaries)
             ),
+            SubsidiaryConflicts conflicts => Conflict(conflicts),
             _ => throw new InvalidOperationException($"Unknown add-subsidiaries result {result.GetType().Name}"),
         };
     }
+
+    private static ProblemHttpResult Conflict(SubsidiaryConflicts conflicts) =>
+        TypedResults.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            title: "Subsidiaries cannot be added",
+            detail: "One or more subsidiaries cannot be added to this organisation.",
+            extensions: new Dictionary<string, object?> { ["subsidiaries"] = conflicts.ToConflictResponses() }
+        );
 }

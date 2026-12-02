@@ -19,6 +19,7 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
 {
     private const string MediaType = "application/vnd.defra.waste-organisations+json";
     private static readonly Guid s_parentId = new("0199c0f5-9d8c-7b6a-8e4d-3c2b1a0f9e8d");
+    private static readonly Guid s_otherParentId = new("0199c0f5-8c7b-7a69-9d3c-2b1a0f9e8d7c");
     private static readonly Guid s_firstId = new("0199c0f6-1f7a-7c8e-9f3a-5b2d8c4e7a10");
     private static readonly Guid s_secondId = new("0199c0f6-2a3b-7d4e-8f5a-6c7d8e9f0a1b");
     private static readonly DateOnly s_firstJoinerDate = new(2026, 9, 1);
@@ -134,6 +135,25 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
                     ["subsidiaries[1].organisationId"] = ["No organisation has this id."],
                 }
             );
+    }
+
+    [Fact]
+    public async Task WhenSubsidiaryConflicts_ShouldBeConflict()
+    {
+        GivenTheServiceReturns(
+            new SubsidiaryConflicts([
+                new SubsidiaryConflict(s_firstId, SubsidiaryConflictReason.HasAnotherParent, s_otherParentId),
+                new SubsidiaryConflict(s_secondId, SubsidiaryConflictReason.CircularRelationship, null),
+            ])
+        );
+
+        var response = await SendPost(s_parentId.ToString(), "rpd", TwoSubsidiaries());
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (response.Content.Headers.ContentType?.MediaType).Should().Be("application/problem+json");
+        response.Headers.Location.Should().BeNull();
+        await VerifyJson(content).DontScrubGuids();
     }
 
     [Fact]
