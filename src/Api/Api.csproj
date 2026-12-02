@@ -34,12 +34,12 @@
       with MongoDB.Driver.Authentication.AWS when Mongo is retired, or once that package targets AWS SDK v4
       (MongoDB driver 4.0, CSHARP-5696).
     -->
-    <PackageReference Include="AWSSDK.SecurityToken" Version="4.1.1.2" />
+    <PackageReference Include="AWSSDK.SecurityToken" Version="4.1.2" />
     <PackageReference Include="Swashbuckle.AspNetCore.ReDoc" Version="11.0.1" />
     <!-- added due to https://github.com/advisories/GHSA-v5pm-xwqc-g5wc -->
     <PackageReference Include="Microsoft.OpenApi" Version="2.13.1" />
     <PackageReference Include="Amazon.CloudWatch.EMF" Version="2.2.0" />
-    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
   </ItemGroup>
 
   <ItemGroup>
