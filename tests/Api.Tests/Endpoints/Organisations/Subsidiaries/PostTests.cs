@@ -22,6 +22,7 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
     private static readonly Guid s_otherParentId = new("0199c0f5-8c7b-7a69-9d3c-2b1a0f9e8d7c");
     private static readonly Guid s_firstId = new("0199c0f6-1f7a-7c8e-9f3a-5b2d8c4e7a10");
     private static readonly Guid s_secondId = new("0199c0f6-2a3b-7d4e-8f5a-6c7d8e9f0a1b");
+    private static readonly Guid s_thirdId = new("0199c0f6-3b4c-7e5f-9a6b-7d8e9f0a1b2c");
     private static readonly DateOnly s_firstJoinerDate = new(2026, 9, 1);
     private static readonly DateOnly s_secondJoinerDate = new(2026, 10, 15);
 
@@ -62,6 +63,41 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
                 Arg.Any<CancellationToken>()
             );
         await VerifyJson(content).DontScrubGuids().DontScrubDateTimes();
+    }
+
+    [Fact]
+    public async Task WhenLinksAreCreatedUnchangedAndUpdated_ShouldGiveEachStatus()
+    {
+        GivenTheServiceReturns(
+            new SubsidiariesAdded([
+                new AddedSubsidiary(Link(s_firstId, s_firstJoinerDate), SubsidiaryStatus.Created),
+                new AddedSubsidiary(Link(s_secondId, s_secondJoinerDate), SubsidiaryStatus.Unchanged),
+                new AddedSubsidiary(Link(s_thirdId, s_secondJoinerDate), SubsidiaryStatus.Updated),
+            ])
+        );
+
+        var response = await SendPost(
+            s_parentId.ToString(),
+            "rpd",
+            new
+            {
+                subsidiaries = new[]
+                {
+                    new { organisationId = s_firstId.ToString(), joinerDate = "2026-09-01" },
+                    new { organisationId = s_secondId.ToString(), joinerDate = "2026-10-15" },
+                    new { organisationId = s_thirdId.ToString(), joinerDate = "2026-10-15" },
+                },
+            }
+        );
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var items = JsonNode.Parse(content)!["subsidiaries"]!.AsArray();
+        items
+            .Select(item => item!["organisationId"]!.GetValue<Guid>())
+            .Should()
+            .Equal(s_firstId, s_secondId, s_thirdId);
+        items.Select(item => item!["status"]!.GetValue<string>()).Should().Equal("CREATED", "UNCHANGED", "UPDATED");
     }
 
     [Fact]

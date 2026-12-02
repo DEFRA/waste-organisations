@@ -18,11 +18,12 @@ public static class Post
             .WithTags("Subsidiaries")
             .WithSummary("Add subsidiaries to organisation")
             .WithDescription(
-                "Link stored organisations to the parent organisation of the path as its subsidiaries in the waste service of the path, with each joinerDate as the start of its link. An unknown parent or service gives 404. An organisationId that no organisation has gives 400 under its item."
+                "Link stored organisations to the parent organisation of the path as its subsidiaries in the waste service of the path, with each joinerDate as the start of its link. An unknown parent or service gives 404. An organisationId that no organisation has gives 400 under its item. A subsidiary with another parent, or one that closes a circle, gives 409."
             )
             .Produces<AddSubsidiariesResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
             .Produces(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status500InternalServerError)
             .RequireAuthorization(PolicyNames.Write)
             .WithApiVersions(2)

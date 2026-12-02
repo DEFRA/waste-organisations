@@ -171,7 +171,7 @@
           "Subsidiaries"
         ],
         "summary": "Add subsidiaries to organisation",
-        "description": "Link stored organisations to the parent organisation of the path as its subsidiaries in the waste service of the path, with each joinerDate as the start of its link. An unknown parent or service gives 404. An organisationId that no organisation has gives 400 under its item.",
+        "description": "Link stored organisations to the parent organisation of the path as its subsidiaries in the waste service of the path, with each joinerDate as the start of its link. An unknown parent or service gives 404. An organisationId that no organisation has gives 400 under its item. A subsidiary with another parent, or one that closes a circle, gives 409.",
         "operationId": "AddSubsidiaries",
         "parameters": [
           {
@@ -240,6 +240,16 @@
           },
           "404": {
             "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "500": {
             "description": "Internal Server Error",
@@ -814,7 +824,9 @@
           },
           "status": {
             "enum": [
-              "CREATED"
+              "CREATED",
+              "UNCHANGED",
+              "UPDATED"
             ],
             "type": "string",
             "description": "What the call did to the link, such as `CREATED`."

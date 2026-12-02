@@ -82,4 +82,15 @@ public enum SubsidiaryStatus
     /// A new link was stored.
     /// </summary>
     Created,
+
+    /// <summary>
+    /// The current link already has this parent and joiner date, so nothing was stored.
+    /// </summary>
+    Unchanged,
+
+    /// <summary>
+    /// The current link had this parent and another joiner date: it was ended and a new link was
+    /// stored.
+    /// </summary>
+    Updated,
 }
