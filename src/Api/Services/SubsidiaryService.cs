@@ -9,12 +9,13 @@ namespace Defra.WasteOrganisations.Api.Services;
 /// <see cref="PostgresDbContext"/> (spec 0010, Persistence). An item whose current link has
 /// another parent is a conflict, as is an item with no current link that is an ancestor of the
 /// parent, and any conflict stores nothing. An item whose current link already has this parent and
-/// joiner date is kept unchanged; every other item becomes a new link, and one whose current link
-/// has this parent and another joiner date fails the save on <c>ux_subsidiary_current</c>.
+/// joiner date is kept unchanged; one whose current link has this parent and another joiner date
+/// ends that link and gets a new one; every other item gets a new link.
 /// </summary>
 /// <remarks>
-/// No explicit transaction is opened: <c>EnableRetryOnFailure</c> is on, and its execution
-/// strategy rejects a transaction started outside it. The single save is the transaction.
+/// A request that ends a link saves the ended links and then the new links in one transaction,
+/// because <c>ux_subsidiary_current</c> is checked for each statement. Any other request is one
+/// save, which is its own transaction.
 /// </remarks>
 public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryService> logger) : ISubsidiaryService
 {
@@ -70,20 +71,25 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         }
 
         var outcomes = subsidiaries
-            .Select(subsidiary =>
-                currentLinks.TryGetValue(subsidiary.OrganisationId, out var current)
-                && current.ParentOrganisationId == organisationId
-                && current.ValidFrom == subsidiary.JoinerDate
-                    ? new AddedSubsidiary(current, SubsidiaryStatus.Unchanged)
-                    : new AddedSubsidiary(NewLink(organisationId, service, subsidiary), SubsidiaryStatus.Created)
-            )
+            .Select(subsidiary => OutcomeOf(subsidiary, organisationId, service, currentLinks))
             .ToList();
 
         var newLinks = outcomes
-            .Where(outcome => outcome.Status == SubsidiaryStatus.Created)
+            .Where(outcome => outcome.Status != SubsidiaryStatus.Unchanged)
             .Select(outcome => outcome.Link)
             .ToList();
-        if (newLinks.Count > 0)
+        var endedLinks = outcomes
+            .Where(outcome => outcome.Status == SubsidiaryStatus.Updated)
+            .Select(outcome =>
+                (Stored: currentLinks[outcome.Link.ChildOrganisationId], JoinerDate: outcome.Link.ValidFrom)
+            )
+            .ToList();
+        if (endedLinks.Count > 0)
+            await SaveInTransactionAsync(
+                token => SaveEndedThenNewAsync(endedLinks, newLinks, token),
+                cancellationToken
+            );
+        else if (newLinks.Count > 0)
         {
             context.Subsidiaries.AddRange(newLinks);
             await context.SaveChangesAsync(cancellationToken);
@@ -98,6 +104,72 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
 
         return new SubsidiariesAdded(outcomes);
     }
+
+    // Called after the conflict check, so a current link here always has this parent
+    private static AddedSubsidiary OutcomeOf(
+        SubsidiaryToAdd subsidiary,
+        Guid organisationId,
+        string service,
+        Dictionary<Guid, Subsidiary> currentLinks
+    )
+    {
+        if (!currentLinks.TryGetValue(subsidiary.OrganisationId, out var current))
+            return new AddedSubsidiary(NewLink(organisationId, service, subsidiary), SubsidiaryStatus.Created);
+
+        if (current.ValidFrom == subsidiary.JoinerDate)
+            return new AddedSubsidiary(current, SubsidiaryStatus.Unchanged);
+
+        var replacement = NewLink(organisationId, service, subsidiary);
+        replacement.ExternalSubsidiaryId = current.ExternalSubsidiaryId;
+
+        return new AddedSubsidiary(replacement, SubsidiaryStatus.Updated);
+    }
+
+    /// <summary>
+    /// Ends each stored link on the later of its <c>valid_from</c> and the joiner date, then adds
+    /// the new links, in two saves. It starts from an empty change tracker, so a retry by the
+    /// execution strategy sends both saves in full (spec 0010, Decisions, "Two saves").
+    /// </summary>
+    private async Task SaveEndedThenNewAsync(
+        IReadOnlyList<(Subsidiary Stored, DateOnly JoinerDate)> endedLinks,
+        IReadOnlyList<Subsidiary> newLinks,
+        CancellationToken cancellationToken
+    )
+    {
+        context.ChangeTracker.Clear();
+
+        foreach (var (stored, joinerDate) in endedLinks)
+        {
+            context.Subsidiaries.Attach(stored);
+            stored.ValidTo = stored.ValidFrom > joinerDate ? stored.ValidFrom : joinerDate;
+            context.Entry(stored).Property(link => link.ValidTo).IsModified = true;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        context.Subsidiaries.AddRange(newLinks);
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs <paramref name="save"/> in one transaction, opened through the execution strategy:
+    /// <c>EnableRetryOnFailure</c> rejects a transaction started outside it.
+    /// </summary>
+    protected virtual Task SaveInTransactionAsync(
+        Func<CancellationToken, Task> save,
+        CancellationToken cancellationToken
+    ) =>
+        context
+            .Database.CreateExecutionStrategy()
+            .ExecuteAsync(
+                async token =>
+                {
+                    await using var transaction = await context.Database.BeginTransactionAsync(token);
+                    await save(token);
+                    await transaction.CommitAsync(token);
+                },
+                cancellationToken
+            );
 
     private static SubsidiaryConflict? ConflictOf(
         Guid childId,

@@ -557,6 +557,12 @@ public class SubsidiaryServiceTests
             CancellationToken cancellationToken
         ) => Task.FromResult(CurrentLinkLookups.TryDequeue(out var links) ? links : []);
 
+        // The fake context has no database to open a transaction on
+        protected override Task SaveInTransactionAsync(
+            Func<CancellationToken, Task> save,
+            CancellationToken cancellationToken
+        ) => save(cancellationToken);
+
         protected override Task<Guid?> FindCurrentParentIdAsync(
             string service,
             Guid childId,
