@@ -209,20 +209,88 @@ public class SubsidiaryServiceTests
     }
 
     [Fact]
-    public async Task AddAsync_WhenTheCurrentLinkHasAnotherParent_ShouldNotGiveUnchanged()
+    public async Task AddAsync_WhenLinkedToAnotherParent_ShouldGiveOnlyThatConflictAndSaveNothing()
     {
-        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
-        Subject.CurrentLinkLookups.Enqueue([StoredLink(subsidiaries[0], Guid.CreateVersion7())]);
+        var otherParentId = Guid.CreateVersion7();
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate, SecondJoinerDate, FirstJoinerDate);
+        Subject.CurrentLinkLookups.Enqueue([
+            StoredLink(subsidiaries[2], otherParentId),
+            StoredLink(subsidiaries[1], ParentId),
+        ]);
 
         var result = await AddAsync(subsidiaries);
 
         result
             .Should()
-            .BeOfType<SubsidiariesAdded>()
-            .Which.Subsidiaries.Should()
-            .ContainSingle()
-            .Which.Status.Should()
-            .NotBe(SubsidiaryStatus.Unchanged);
+            .BeOfType<SubsidiaryConflicts>()
+            .Which.Conflicts.Should()
+            .Equal(
+                new SubsidiaryConflict(
+                    subsidiaries[2].OrganisationId,
+                    SubsidiaryConflictReason.HasAnotherParent,
+                    otherParentId
+                )
+            );
+        Context.Saves.Should().BeEmpty();
+        Context.ChangeTracker.Entries().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenLinkedToAnotherParent_ShouldGiveTheConflictsInRequestOrder()
+    {
+        var firstParentId = Guid.CreateVersion7();
+        var secondParentId = Guid.CreateVersion7();
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate, SecondJoinerDate);
+        Subject.CurrentLinkLookups.Enqueue([
+            StoredLink(subsidiaries[1], secondParentId),
+            StoredLink(subsidiaries[0], firstParentId),
+        ]);
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiaryConflicts>()
+            .Which.Conflicts.Should()
+            .Equal(
+                new SubsidiaryConflict(
+                    subsidiaries[0].OrganisationId,
+                    SubsidiaryConflictReason.HasAnotherParent,
+                    firstParentId
+                ),
+                new SubsidiaryConflict(
+                    subsidiaries[1].OrganisationId,
+                    SubsidiaryConflictReason.HasAnotherParent,
+                    secondParentId
+                )
+            );
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenLinkedToAnotherParent_ShouldLogOneEntryWithTheConflictCountAndNoOtherIds()
+    {
+        var otherParentId = Guid.CreateVersion7();
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate, SecondJoinerDate);
+        Subject.CurrentLinkLookups.Enqueue([StoredLink(subsidiaries[1], otherParentId)]);
+
+        await AddAsync(subsidiaries);
+
+        var entry = Logger.Entries.Should().ContainSingle().Subject;
+        entry.Level.Should().Be(LogLevel.Information);
+        entry.Message.Should().Contain("Refused 1 ").And.Contain(ParentId.ToString()).And.Contain($"'{Service}'");
+        entry
+            .Message.Should()
+            .NotContain(subsidiaries[0].OrganisationId.ToString())
+            .And.NotContain(subsidiaries[1].OrganisationId.ToString())
+            .And.NotContain(otherParentId.ToString());
+    }
+
+    [Fact]
+    public void CurrentLinks_ShouldReadOnlyRowsWithNoValidTo()
+    {
+        var sql = Subject.CurrentLinksSql(Service);
+
+        sql.Split("valid_to IS NULL").Should().HaveCount(2);
     }
 
     private static void ShouldBeNewLink(Subsidiary link, SubsidiaryToAdd subsidiary)
@@ -305,6 +373,8 @@ public class SubsidiaryServiceTests
 
         /// <summary>The current links each look-up gives, in call order; no link once empty.</summary>
         public Queue<List<Subsidiary>> CurrentLinkLookups { get; } = new();
+
+        public string CurrentLinksSql(string service) => CurrentLinks(service).ToQueryString();
 
         protected override Task<bool> OrganisationExistsAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult(ParentExists && id == ParentId);

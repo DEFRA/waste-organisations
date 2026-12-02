@@ -6,9 +6,10 @@ namespace Defra.WasteOrganisations.Api.Services;
 
 /// <summary>
 /// Links stored organisations to a parent organisation through the request's
-/// <see cref="PostgresDbContext"/> (spec 0010, Persistence). An item whose current link already
-/// has this parent and joiner date is kept unchanged; every other item becomes a new link, and a
-/// subsidiary that already has another current link in the service fails the save on
+/// <see cref="PostgresDbContext"/> (spec 0010, Persistence). An item whose current link has
+/// another parent is a conflict, and any conflict stores nothing. An item whose current link
+/// already has this parent and joiner date is kept unchanged; every other item becomes a new link,
+/// and one whose current link has this parent and another joiner date fails the save on
 /// <c>ux_subsidiary_current</c>.
 /// </summary>
 /// <remarks>
@@ -47,6 +48,28 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         var currentLinks = (await FindCurrentLinksAsync(service, requestedIds, cancellationToken)).ToDictionary(link =>
             link.ChildOrganisationId
         );
+
+        var conflicts = subsidiaries
+            .Select(subsidiary => currentLinks.GetValueOrDefault(subsidiary.OrganisationId))
+            .OfType<Subsidiary>()
+            .Where(current => current.ParentOrganisationId != organisationId)
+            .Select(current => new SubsidiaryConflict(
+                current.ChildOrganisationId,
+                SubsidiaryConflictReason.HasAnotherParent,
+                current.ParentOrganisationId
+            ))
+            .ToList();
+        if (conflicts.Count > 0)
+        {
+            logger.LogInformation(
+                "Refused {ConflictCount} subsidiaries for organisation '{OrganisationId}' in service '{Service}'",
+                conflicts.Count,
+                organisationId,
+                service
+            );
+
+            return new SubsidiaryConflicts(conflicts);
+        }
 
         var outcomes = subsidiaries
             .Select(subsidiary =>
