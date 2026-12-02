@@ -1,14 +1,17 @@
 using System.Net;
 using System.Net.Http.Json;
 using AwesomeAssertions;
+using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Data.Postgres;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Dtos;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
 
 // The v2 add-subsidiaries for a subsidiary that already has a current link (spec 0010, Tests:
-// Jira Scenarios 4 to 6), against the Compose stack
+// Jira Scenarios 4 to 6, 9 and 10), against the Compose stack
 public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
 {
     private const string EarlierDate = "2026-09-01";
@@ -105,6 +108,69 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
         );
     }
 
+    [Fact]
+    public async Task DateChangeWithASubsidiaryOfAnotherParent_ShouldBeConflictAndChangeNoRow()
+    {
+        var parentId = await CreateOrganisationAsync();
+        var otherParentId = await CreateOrganisationAsync();
+        var redatedId = await CreateOrganisationAsync();
+        var otherParentsChildId = await CreateOrganisationAsync();
+        await ShouldAddAsync(parentId, Subsidiaries((redatedId, EarlierDate)));
+        await ShouldAddAsync(otherParentId, Subsidiaries((otherParentsChildId, EarlierDate)));
+        var linksBefore = await StoredLinksOfChildrenAsync(redatedId, otherParentsChildId);
+
+        var conflicts = await ShouldConflictAsync(
+            parentId,
+            Subsidiaries((redatedId, LaterDate), (otherParentsChildId, EarlierDate))
+        );
+
+        conflicts
+            .Should()
+            .Equal(
+                new SubsidiaryConflictResponse
+                {
+                    OrganisationId = otherParentsChildId,
+                    Reason = "HAS_ANOTHER_PARENT",
+                    ParentOrganisationId = otherParentId,
+                }
+            );
+        var linksAfter = await StoredLinksOfChildrenAsync(redatedId, otherParentsChildId);
+        linksAfter.Should().HaveCount(2).And.BeEquivalentTo(linksBefore);
+    }
+
+    [Fact]
+    public async Task SubsidiaryWhoseLinkWasEnded_ShouldBeAddedToAnotherParent()
+    {
+        var firstParentId = await CreateOrganisationAsync();
+        var secondParentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        await ShouldAddAsync(firstParentId, Subsidiaries((childId, EarlierDate)));
+        await EndCurrentLinkOfChildAsync(childId, LaterJoinerDate);
+
+        var added = await ShouldAddAsync(secondParentId, Subsidiaries((childId, LaterDate)));
+
+        added.Should().Equal(Response(childId, LaterJoinerDate, "CREATED"));
+        var links = await StoredLinksOfChildAsync(childId);
+        links.Should().HaveCount(2);
+        ShouldBeTheOnlyCurrentLink(links, secondParentId, LaterJoinerDate);
+    }
+
+    [Fact]
+    public async Task ParentAddedUnderItsOwnSubsidiary_ShouldBeConflictAndStoreNoRow()
+    {
+        var firstId = await CreateOrganisationAsync();
+        var secondId = await CreateOrganisationAsync();
+        await ShouldAddAsync(secondId, Subsidiaries((firstId, EarlierDate)));
+
+        var conflicts = await ShouldConflictAsync(firstId, Subsidiaries((secondId, EarlierDate)));
+
+        conflicts
+            .Should()
+            .Equal(new SubsidiaryConflictResponse { OrganisationId = secondId, Reason = "CIRCULAR_RELATIONSHIP" });
+        (await StoredLinksOfParentAsync(firstId)).Should().BeEmpty();
+        (await StoredLinksOfChildAsync(secondId)).Should().BeEmpty();
+    }
+
     private static async Task<SubsidiaryResponse[]> ShouldAddAsync(Guid parentId, object body)
     {
         var response = await AddAsync(parentId, WasteServiceCodes.Rpd, body);
@@ -118,6 +184,37 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
 
         return added!.Subsidiaries;
     }
+
+    private static async Task<SubsidiaryConflictResponse[]> ShouldConflictAsync(Guid parentId, object body)
+    {
+        var response = await AddAsync(parentId, WasteServiceCodes.Rpd, body);
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict, content);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+        response.Headers.Location.Should().BeNull();
+        var problem = await response.Content.ReadFromJsonAsync<ConflictProblem>(TestContext.Current.CancellationToken);
+
+        return problem!.Subsidiaries;
+    }
+
+    private static Task<List<Subsidiary>> StoredLinksOfChildrenAsync(params Guid[] childIds) =>
+        StoredLinksAsync(link => childIds.Contains(link.ChildOrganisationId));
+
+    private static async Task EndCurrentLinkOfChildAsync(Guid childId, DateOnly validTo)
+    {
+        await using var provider = BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<PostgresDbContext>();
+        var currentLink = await context.Subsidiaries.SingleAsync(
+            link => link.ChildOrganisationId == childId && link.ValidTo == null,
+            TestContext.Current.CancellationToken
+        );
+        currentLink.ValidTo = validTo;
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private sealed record ConflictProblem(SubsidiaryConflictResponse[] Subsidiaries);
 
     private static SubsidiaryResponse Response(Guid organisationId, DateOnly joinerDate, string status) =>
         new()
