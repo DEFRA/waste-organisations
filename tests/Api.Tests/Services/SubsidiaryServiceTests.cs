@@ -517,7 +517,7 @@ public class SubsidiaryServiceTests
     }
 
     [Fact]
-    public async Task AddAsync_WhenTheLinkClosesACircle_StoredAboveTheParent_ShouldStopTheWalkAndCreateTheLink()
+    public async Task AddAsync_WhenACircleIsStoredAboveTheParent_ShouldStopTheWalkAndCreateTheLink()
     {
         var firstAncestorId = Guid.CreateVersion7();
         var secondAncestorId = Guid.CreateVersion7();
@@ -539,7 +539,7 @@ public class SubsidiaryServiceTests
     }
 
     [Fact]
-    public async Task AddAsync_WhenTheLinkClosesACircle_ThroughTheParent_ShouldStopTheWalkAtTheParent()
+    public async Task AddAsync_WhenACircleIsStoredThroughTheParent_ShouldStopTheWalkAtTheParent()
     {
         var ancestorId = Guid.CreateVersion7();
         var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
