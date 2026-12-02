@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
 
 // The v2 add-subsidiaries for a subsidiary that already has a current link (spec 0010, Tests:
-// Jira Scenarios 4 to 6, 9 and 10), against the Compose stack
+// Jira Scenarios 4 to 6, 9 and 10, and concurrent requests), against the Compose stack
 public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
 {
     private const string EarlierDate = "2026-09-01";
@@ -171,9 +171,66 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
         (await StoredLinksOfChildAsync(secondId)).Should().BeEmpty();
     }
 
-    private static async Task<SubsidiaryResponse[]> ShouldAddAsync(Guid parentId, object body)
+    [Fact]
+    public async Task TenConcurrentIdenticalRequests_ShouldAllSucceedAndStoreOneLink()
     {
-        var response = await AddAsync(parentId, WasteServiceCodes.Rpd, body);
+        var parentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        var body = Subsidiaries((childId, EarlierDate));
+
+        var responses = await Task.WhenAll(
+            Enumerable.Range(0, 10).Select(_ => AddAsync(parentId, WasteServiceCodes.Rpd, body))
+        );
+
+        var statuses = new List<string>();
+        foreach (var response in responses)
+            statuses.Add((await ShouldBeAddedAsync(response)).Single().Status);
+        statuses.Should().BeEquivalentTo(["CREATED", .. Enumerable.Repeat("UNCHANGED", 9)]);
+        var links = await StoredLinksOfChildAsync(childId);
+        links.Should().ContainSingle();
+        ShouldBeTheOnlyCurrentLink(links, parentId, EarlierJoinerDate);
+    }
+
+    [Fact]
+    public async Task OneSubsidiaryAddedToTwoParentsConcurrently_ShouldBeCreatedOnceAndConflictOnce()
+    {
+        var firstParentId = await CreateOrganisationAsync();
+        var secondParentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        var body = Subsidiaries((childId, EarlierDate));
+
+        var responses = await Task.WhenAll(
+            AddAsync(firstParentId, WasteServiceCodes.Rpd, body),
+            AddAsync(secondParentId, WasteServiceCodes.Rpd, body)
+        );
+
+        var created = responses
+            .Should()
+            .ContainSingle(response => response.StatusCode == HttpStatusCode.Created)
+            .Subject;
+        var refused = responses.Single(response => response != created);
+        var winnerId = created == responses[0] ? firstParentId : secondParentId;
+        (await ShouldBeAddedAsync(created)).Should().Equal(Response(childId, EarlierJoinerDate, "CREATED"));
+        (await ShouldBeConflictAsync(refused))
+            .Should()
+            .Equal(
+                new SubsidiaryConflictResponse
+                {
+                    OrganisationId = childId,
+                    Reason = "HAS_ANOTHER_PARENT",
+                    ParentOrganisationId = winnerId,
+                }
+            );
+        var links = await StoredLinksOfChildAsync(childId);
+        links.Should().ContainSingle();
+        ShouldBeTheOnlyCurrentLink(links, winnerId, EarlierJoinerDate);
+    }
+
+    private static async Task<SubsidiaryResponse[]> ShouldAddAsync(Guid parentId, object body) =>
+        await ShouldBeAddedAsync(await AddAsync(parentId, WasteServiceCodes.Rpd, body));
+
+    private static async Task<SubsidiaryResponse[]> ShouldBeAddedAsync(HttpResponseMessage response)
+    {
         var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Created, content);
@@ -185,9 +242,11 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
         return added!.Subsidiaries;
     }
 
-    private static async Task<SubsidiaryConflictResponse[]> ShouldConflictAsync(Guid parentId, object body)
+    private static async Task<SubsidiaryConflictResponse[]> ShouldConflictAsync(Guid parentId, object body) =>
+        await ShouldBeConflictAsync(await AddAsync(parentId, WasteServiceCodes.Rpd, body));
+
+    private static async Task<SubsidiaryConflictResponse[]> ShouldBeConflictAsync(HttpResponseMessage response)
     {
-        var response = await AddAsync(parentId, WasteServiceCodes.Rpd, body);
         var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Conflict, content);
