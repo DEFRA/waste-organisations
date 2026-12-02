@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 
 namespace Defra.WasteOrganisations.Api.Services;
@@ -32,6 +33,45 @@ public sealed record ParentOrganisationNotFound : AddSubsidiariesResult;
 /// stored.
 /// </summary>
 public sealed record SubsidiaryOrganisationsNotFound(IReadOnlyList<Guid> OrganisationIds) : AddSubsidiariesResult;
+
+/// <summary>
+/// The request items that cannot be added, in request order. Nothing is stored.
+/// </summary>
+public sealed record SubsidiaryConflicts(IReadOnlyList<SubsidiaryConflict> Conflicts) : AddSubsidiariesResult;
+
+/// <summary>
+/// One request item that cannot be added, and why.
+/// </summary>
+/// <param name="OrganisationId">The organisation id of the request item.</param>
+/// <param name="Reason">Why the item cannot be added.</param>
+/// <param name="ParentOrganisationId">
+/// The current parent of the subsidiary for <see cref="SubsidiaryConflictReason.HasAnotherParent"/>;
+/// otherwise null.
+/// </param>
+public sealed record SubsidiaryConflict(
+    Guid OrganisationId,
+    SubsidiaryConflictReason Reason,
+    Guid? ParentOrganisationId
+);
+
+/// <summary>
+/// Why a request item cannot be added to the parent.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum SubsidiaryConflictReason
+{
+    /// <summary>
+    /// The subsidiary has a current link to another parent in the service.
+    /// </summary>
+    [JsonStringEnumMemberName("HAS_ANOTHER_PARENT")]
+    HasAnotherParent,
+
+    /// <summary>
+    /// The subsidiary is an ancestor of the parent, so the link would close a circle.
+    /// </summary>
+    [JsonStringEnumMemberName("CIRCULAR_RELATIONSHIP")]
+    CircularRelationship,
+}
 
 /// <summary>
 /// What <see cref="ISubsidiaryService.AddAsync"/> did to the link of one request item.
