@@ -226,6 +226,65 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
         ShouldBeTheOnlyCurrentLink(links, winnerId, EarlierJoinerDate);
     }
 
+    // The uncommitted link holds the request's insert after its ended-link save, so the commit
+    // makes the second save of the request's transaction break ux_subsidiary_current
+    [Fact]
+    public async Task DateChangeWithARacedNewSubsidiary_ShouldBeConflictAndKeepTheStoredLink()
+    {
+        var firstParentId = await CreateOrganisationAsync();
+        var secondParentId = await CreateOrganisationAsync();
+        var redatedId = await CreateOrganisationAsync();
+        var racedId = await CreateOrganisationAsync();
+        await ShouldAddAsync(firstParentId, Subsidiaries((redatedId, EarlierDate)));
+        var linksBefore = await StoredLinksOfChildAsync(redatedId);
+
+        await using var provider = BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<PostgresDbContext>();
+        Task<HttpResponseMessage>? request = null;
+        await context
+            .Database.CreateExecutionStrategy()
+            .ExecuteAsync(
+                async token =>
+                {
+                    await using var transaction = await context.Database.BeginTransactionAsync(token);
+                    context.Subsidiaries.Add(
+                        new Subsidiary
+                        {
+                            Id = Guid.CreateVersion7(),
+                            ParentOrganisationId = secondParentId,
+                            ChildOrganisationId = racedId,
+                            Service = WasteServiceCodes.Rpd,
+                            ValidFrom = EarlierJoinerDate,
+                        }
+                    );
+                    await context.SaveChangesAsync(token);
+
+                    request = AddAsync(
+                        firstParentId,
+                        WasteServiceCodes.Rpd,
+                        Subsidiaries((redatedId, LaterDate), (racedId, EarlierDate))
+                    );
+                    await WaitUntilASubsidiaryInsertWaitsForALockAsync(request);
+                    await transaction.CommitAsync(token);
+                },
+                TestContext.Current.CancellationToken
+            );
+
+        (await ShouldBeConflictAsync(await request!))
+            .Should()
+            .Equal(
+                new SubsidiaryConflictResponse
+                {
+                    OrganisationId = racedId,
+                    Reason = "HAS_ANOTHER_PARENT",
+                    ParentOrganisationId = secondParentId,
+                }
+            );
+        var linksAfter = await StoredLinksOfChildAsync(redatedId);
+        linksAfter.Should().ContainSingle().And.BeEquivalentTo(linksBefore);
+    }
+
     private static async Task<SubsidiaryResponse[]> ShouldAddAsync(Guid parentId, object body) =>
         await ShouldBeAddedAsync(await AddAsync(parentId, WasteServiceCodes.Rpd, body));
 
@@ -271,6 +330,33 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
         );
         currentLink.ValidTo = validTo;
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    // Reads pg_stat_activity on its own connection: a transaction sees one snapshot of it
+    private static async Task WaitUntilASubsidiaryInsertWaitsForALockAsync(Task request)
+    {
+        await using var provider = BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<PostgresDbContext>();
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!request.IsCompleted && DateTime.UtcNow < deadline)
+        {
+            var waitingInserts = await context
+                .Database.SqlQuery<int>(
+                    $"""
+                    SELECT count(*)::int AS "Value" FROM pg_stat_activity
+                    WHERE pid <> pg_backend_pid() AND wait_event_type = 'Lock'
+                    AND query LIKE '%INSERT INTO subsidiary%'
+                    """
+                )
+                .SingleAsync(TestContext.Current.CancellationToken);
+            if (waitingInserts > 0)
+                return;
+
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Fail("No INSERT INTO subsidiary waited for a lock before the request ended or timed out");
     }
 
     private sealed record ConflictProblem(SubsidiaryConflictResponse[] Subsidiaries);
