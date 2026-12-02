@@ -133,11 +133,96 @@ public class SubsidiaryServiceTests
 
         var entry = Logger.Entries.Should().ContainSingle().Subject;
         entry.Level.Should().Be(LogLevel.Information);
-        entry.Message.Should().Contain(ParentId.ToString()).And.Contain($"'{Service}'").And.Contain("Added 2 ");
+        entry.Message.Should().Contain(ParentId.ToString()).And.Contain($"'{Service}'").And.Contain("Linked 2 ");
         entry
             .Message.Should()
             .NotContain(subsidiaries[0].OrganisationId.ToString())
             .And.NotContain(subsidiaries[1].OrganisationId.ToString());
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenLinkedWithTheSameDate_ShouldGiveTheStoredLinkAsUnchangedAndSaveNothing()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate, SecondJoinerDate);
+        var storedLinks = subsidiaries.Select(subsidiary => StoredLink(subsidiary, ParentId)).ToList();
+        Subject.CurrentLinkLookups.Enqueue(storedLinks);
+
+        var result = await AddAsync(subsidiaries);
+
+        var added = result.Should().BeOfType<SubsidiariesAdded>().Subject.Subsidiaries;
+        added.Should().OnlyContain(subsidiary => subsidiary.Status == SubsidiaryStatus.Unchanged);
+        added.Select(subsidiary => subsidiary.Link).Should().Equal(storedLinks, ReferenceEquals);
+        Context.Saves.Should().BeEmpty();
+        Context.ChangeTracker.Entries().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenLinkedWithTheSameDate_ShouldLogTheCountOfTheRequest()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate, SecondJoinerDate);
+        Subject.CurrentLinkLookups.Enqueue([StoredLink(subsidiaries[1], ParentId)]);
+
+        await AddAsync(subsidiaries);
+
+        var entry = Logger.Entries.Should().ContainSingle().Subject;
+        entry.Level.Should().Be(LogLevel.Information);
+        entry.Message.Should().Contain("Linked 2 ").And.Contain(ParentId.ToString()).And.Contain($"'{Service}'");
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenLinkedWithTheSameDate_ShouldSaveOnlyTheNewLinksAndKeepRequestOrder()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate, SecondJoinerDate, FirstJoinerDate);
+        var storedLink = StoredLink(subsidiaries[1], ParentId);
+        Subject.CurrentLinkLookups.Enqueue([storedLink]);
+
+        var result = await AddAsync(subsidiaries);
+
+        var added = result.Should().BeOfType<SubsidiariesAdded>().Subject.Subsidiaries;
+        added
+            .Select(subsidiary => subsidiary.Status)
+            .Should()
+            .Equal(SubsidiaryStatus.Created, SubsidiaryStatus.Unchanged, SubsidiaryStatus.Created);
+        added[1].Link.Should().BeSameAs(storedLink);
+        var save = Context.Saves.Should().ContainSingle().Subject;
+        save.Should().OnlyContain(entry => entry.State == EntityState.Added);
+        save.Select(entry => entry.Link).Should().Equal([added[0].Link, added[2].Link], ReferenceEquals);
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenTheCurrentLinkHasAnotherDate_ShouldNotGiveUnchanged()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        Subject.CurrentLinkLookups.Enqueue([
+            StoredLink(new(subsidiaries[0].OrganisationId, SecondJoinerDate), ParentId),
+        ]);
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiariesAdded>()
+            .Which.Subsidiaries.Should()
+            .ContainSingle()
+            .Which.Status.Should()
+            .NotBe(SubsidiaryStatus.Unchanged);
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenTheCurrentLinkHasAnotherParent_ShouldNotGiveUnchanged()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        Subject.CurrentLinkLookups.Enqueue([StoredLink(subsidiaries[0], Guid.CreateVersion7())]);
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiariesAdded>()
+            .Which.Subsidiaries.Should()
+            .ContainSingle()
+            .Which.Status.Should()
+            .NotBe(SubsidiaryStatus.Unchanged);
     }
 
     private static void ShouldBeNewLink(Subsidiary link, SubsidiaryToAdd subsidiary)
@@ -164,6 +249,16 @@ public class SubsidiaryServiceTests
 
         return subsidiaries;
     }
+
+    private static Subsidiary StoredLink(SubsidiaryToAdd subsidiary, Guid parentId) =>
+        new()
+        {
+            Id = Guid.CreateVersion7(),
+            ParentOrganisationId = parentId,
+            ChildOrganisationId = subsidiary.OrganisationId,
+            Service = Service,
+            ValidFrom = subsidiary.JoinerDate,
+        };
 
     private sealed class FakeContext()
         : PostgresDbContext(
@@ -208,6 +303,9 @@ public class SubsidiaryServiceTests
         /// <summary>The organisation ids the subsidiary look-up finds.</summary>
         public List<Guid> StoredOrganisationIds { get; } = [];
 
+        /// <summary>The current links each look-up gives, in call order; no link once empty.</summary>
+        public Queue<List<Subsidiary>> CurrentLinkLookups { get; } = new();
+
         protected override Task<bool> OrganisationExistsAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult(ParentExists && id == ParentId);
 
@@ -216,5 +314,11 @@ public class SubsidiaryServiceTests
             IReadOnlyCollection<Guid> ids,
             CancellationToken cancellationToken
         ) => Task.FromResult(ids.Where(StoredOrganisationIds.Contains).Reverse().ToList());
+
+        protected override Task<List<Subsidiary>> FindCurrentLinksAsync(
+            string service,
+            IReadOnlyCollection<Guid> childIds,
+            CancellationToken cancellationToken
+        ) => Task.FromResult(CurrentLinkLookups.TryDequeue(out var links) ? links : []);
     }
 }

@@ -6,8 +6,9 @@ namespace Defra.WasteOrganisations.Api.Services;
 
 /// <summary>
 /// Links stored organisations to a parent organisation through the request's
-/// <see cref="PostgresDbContext"/> (spec 0010, Persistence). Every request item becomes a new
-/// link; a subsidiary that already has a current link in the service fails the save on
+/// <see cref="PostgresDbContext"/> (spec 0010, Persistence). An item whose current link already
+/// has this parent and joiner date is kept unchanged; every other item becomes a new link, and a
+/// subsidiary that already has another current link in the service fails the save on
 /// <c>ux_subsidiary_current</c>.
 /// </summary>
 /// <remarks>
@@ -32,31 +33,75 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         if (missingIds.Count > 0)
             return new SubsidiaryOrganisationsNotFound(missingIds);
 
-        var links = subsidiaries
-            .Select(subsidiary => new Subsidiary
-            {
-                Id = Guid.CreateVersion7(),
-                ParentOrganisationId = organisationId,
-                ChildOrganisationId = subsidiary.OrganisationId,
-                Service = service,
-                ValidFrom = subsidiary.JoinerDate,
-            })
+        return await EvaluateAsync(organisationId, service, subsidiaries, cancellationToken);
+    }
+
+    private async Task<AddSubsidiariesResult> EvaluateAsync(
+        Guid organisationId,
+        string service,
+        IReadOnlyList<SubsidiaryToAdd> subsidiaries,
+        CancellationToken cancellationToken
+    )
+    {
+        var requestedIds = subsidiaries.Select(subsidiary => subsidiary.OrganisationId).ToList();
+        var currentLinks = (await FindCurrentLinksAsync(service, requestedIds, cancellationToken)).ToDictionary(link =>
+            link.ChildOrganisationId
+        );
+
+        var outcomes = subsidiaries
+            .Select(subsidiary =>
+                currentLinks.TryGetValue(subsidiary.OrganisationId, out var current)
+                && current.ParentOrganisationId == organisationId
+                && current.ValidFrom == subsidiary.JoinerDate
+                    ? new AddedSubsidiary(current, SubsidiaryStatus.Unchanged)
+                    : new AddedSubsidiary(NewLink(organisationId, service, subsidiary), SubsidiaryStatus.Created)
+            )
             .ToList();
 
-        context.Subsidiaries.AddRange(links);
-        await context.SaveChangesAsync(cancellationToken);
+        var newLinks = outcomes
+            .Where(outcome => outcome.Status == SubsidiaryStatus.Created)
+            .Select(outcome => outcome.Link)
+            .ToList();
+        if (newLinks.Count > 0)
+        {
+            context.Subsidiaries.AddRange(newLinks);
+            await context.SaveChangesAsync(cancellationToken);
+        }
 
         logger.LogInformation(
-            "Added {SubsidiaryCount} subsidiaries to organisation '{OrganisationId}' in service '{Service}'",
-            links.Count,
+            "Linked {SubsidiaryCount} subsidiaries to organisation '{OrganisationId}' in service '{Service}'",
+            subsidiaries.Count,
             organisationId,
             service
         );
 
-        return new SubsidiariesAdded(
-            links.Select(link => new AddedSubsidiary(link, SubsidiaryStatus.Created)).ToList()
-        );
+        return new SubsidiariesAdded(outcomes);
     }
+
+    private static Subsidiary NewLink(Guid organisationId, string service, SubsidiaryToAdd subsidiary) =>
+        new()
+        {
+            Id = Guid.CreateVersion7(),
+            ParentOrganisationId = organisationId,
+            ChildOrganisationId = subsidiary.OrganisationId,
+            Service = service,
+            ValidFrom = subsidiary.JoinerDate,
+        };
+
+    /// <summary>The links of the service that have no <c>valid_to</c>, read untracked.</summary>
+    protected IQueryable<Subsidiary> CurrentLinks(string service) =>
+        context.Subsidiaries.AsNoTracking().Where(link => link.Service == service && link.ValidTo == null);
+
+    /// <summary>
+    /// The current links in the service of the given subsidiaries, in one query.
+    /// <c>ux_subsidiary_current</c> allows at most one for each subsidiary.
+    /// </summary>
+    protected virtual Task<List<Subsidiary>> FindCurrentLinksAsync(
+        string service,
+        IReadOnlyCollection<Guid> childIds,
+        CancellationToken cancellationToken
+    ) =>
+        CurrentLinks(service).Where(link => childIds.Contains(link.ChildOrganisationId)).ToListAsync(cancellationToken);
 
     /// <summary>Whether an organisation has the given id, read untracked.</summary>
     protected virtual Task<bool> OrganisationExistsAsync(Guid id, CancellationToken cancellationToken) =>
