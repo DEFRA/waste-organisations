@@ -3,7 +3,6 @@ using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Extensions;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Address = Defra.WasteOrganisations.Api.Data.Postgres.Entities.Address;
 using Organisation = Defra.WasteOrganisations.Api.Data.Postgres.Entities.Organisation;
 
@@ -255,14 +254,8 @@ public class PostgresOrganisationService(PostgresDbContext context, ILogger<Post
     }
 
     private static bool IsCompaniesHouseNumberViolation(DbUpdateException exception) =>
-        exception.InnerException
-            is PostgresException
-            {
-                SqlState: PostgresErrorCodes.UniqueViolation,
-                ConstraintName: CompaniesHouseNumberIndex,
-            };
+        exception.IsUniqueViolationOf(CompaniesHouseNumberIndex);
 
     private static bool IsAddressValuesViolation(DbUpdateException exception) =>
-        exception.InnerException
-            is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: AddressValuesIndex };
+        exception.IsUniqueViolationOf(AddressValuesIndex);
 }

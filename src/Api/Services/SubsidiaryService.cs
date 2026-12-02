@@ -1,7 +1,7 @@
 using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
+using Defra.WasteOrganisations.Api.Extensions;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Defra.WasteOrganisations.Api.Services;
 
@@ -281,6 +281,5 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
             .ToListAsync(cancellationToken);
 
     private static bool IsCurrentLinkViolation(DbUpdateException exception) =>
-        exception.InnerException
-            is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: CurrentLinkIndex };
+        exception.IsUniqueViolationOf(CurrentLinkIndex);
 }
