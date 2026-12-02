@@ -1,8 +1,10 @@
 using System.Linq.Expressions;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
+using Defra.WasteOrganisations.Api.Authentication;
 using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Data.Postgres;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
@@ -201,6 +203,30 @@ public class AddSubsidiariesTests : IntegrationTestBase
         var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(expected);
+        content.Should().BeEmpty();
+        await ShouldStoreNothingAsync(parentId, childId);
+    }
+
+    // See compose.yml: an API key client with the write scope, sent with another secret
+    [Fact]
+    public async Task InvalidCredentials_ShouldBeUnauthorizedWithEmptyBodyAndStoreNothing()
+    {
+        var (parentId, childId) = await CreateParentAndChildAsync();
+        using var client = new HttpClient { BaseAddress = new Uri("http://localhost:8085") };
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            BasicAuthenticationHandler.SchemeName,
+            Convert.ToBase64String("WriteOnlyApiKey:not-the-secret"u8.ToArray())
+        );
+
+        var response = await AddAsync(
+            parentId,
+            WasteServiceCodes.Rpd,
+            Subsidiaries((childId, "2026-09-01")),
+            client: client
+        );
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         content.Should().BeEmpty();
         await ShouldStoreNothingAsync(parentId, childId);
     }
