@@ -1,6 +1,7 @@
 using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Defra.WasteOrganisations.Api.Services;
 
@@ -15,10 +16,14 @@ namespace Defra.WasteOrganisations.Api.Services;
 /// <remarks>
 /// A request that ends a link saves the ended links and then the new links in one transaction,
 /// because <c>ux_subsidiary_current</c> is checked for each statement. Any other request is one
-/// save, which is its own transaction.
+/// save, which is its own transaction. When a concurrent request stores a current link first, the
+/// save fails on <c>ux_subsidiary_current</c> and the request is evaluated once more against the
+/// committed rows; a second such failure is thrown (spec 0010, Decisions, "Evaluated again").
 /// </remarks>
 public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryService> logger) : ISubsidiaryService
 {
+    private const string CurrentLinkIndex = "ux_subsidiary_current";
+
     public async Task<AddSubsidiariesResult> AddAsync(
         Guid organisationId,
         string service,
@@ -34,6 +39,16 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         var missingIds = requestedIds.Where(id => !storedIds.Contains(id)).ToList();
         if (missingIds.Count > 0)
             return new SubsidiaryOrganisationsNotFound(missingIds);
+
+        try
+        {
+            return await EvaluateAsync(organisationId, service, subsidiaries, cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsCurrentLinkViolation(exception))
+        {
+            // Forgets the failed attempt: its new links were Added and would be inserted again
+            context.ChangeTracker.Clear();
+        }
 
         return await EvaluateAsync(organisationId, service, subsidiaries, cancellationToken);
     }
@@ -264,4 +279,8 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
             .Where(organisation => ids.Contains(organisation.Id))
             .Select(organisation => organisation.Id)
             .ToListAsync(cancellationToken);
+
+    private static bool IsCurrentLinkViolation(DbUpdateException exception) =>
+        exception.InnerException
+            is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: CurrentLinkIndex };
 }

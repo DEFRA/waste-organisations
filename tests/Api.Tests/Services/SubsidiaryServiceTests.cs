@@ -4,6 +4,7 @@ using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace Defra.WasteOrganisations.Api.Tests.Services;
 
@@ -583,6 +584,147 @@ public class SubsidiaryServiceTests
     }
 
     [Fact]
+    public async Task AddAsync_WhenTheSaveBreaksTheCurrentLinkIndex_ShouldGiveUnchangedAndSaveOnlyTheNewLink()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate, SecondJoinerDate);
+        var raced = StoredLink(subsidiaries[0], ParentId);
+        Subject.CurrentLinkLookups.Enqueue([]);
+        Subject.CurrentLinkLookups.Enqueue([raced]);
+        Context.Failures.Enqueue(UniqueViolation("ux_subsidiary_current"));
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiariesAdded>()
+            .Which.Subsidiaries.Should()
+            .SatisfyRespectively(
+                first =>
+                {
+                    first.Status.Should().Be(SubsidiaryStatus.Unchanged);
+                    first.Link.Should().BeSameAs(raced);
+                },
+                second => second.Status.Should().Be(SubsidiaryStatus.Created)
+            );
+        var save = Context.Saves.Should().ContainSingle().Subject;
+        save.Should().ContainSingle().Which.State.Should().Be(EntityState.Added);
+        ShouldBeNewLink(save.Single().Link, subsidiaries[1]);
+        Subject.CurrentLinkLookupCount.Should().Be(2);
+        Subject.OrganisationLookupCount.Should().Be(2);
+        Logger.Entries.Should().ContainSingle().Which.Message.Should().Contain("Linked 2 ");
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenTheSaveBreaksTheCurrentLinkIndex_ShouldForgetTheFailedAttempt()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        Subject.CurrentLinkLookups.Enqueue([]);
+        Subject.CurrentLinkLookups.Enqueue([StoredLink(subsidiaries[0], ParentId)]);
+        Context.Failures.Enqueue(UniqueViolation("ux_subsidiary_current"));
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiariesAdded>()
+            .Which.Subsidiaries.Should()
+            .ContainSingle()
+            .Which.Status.Should()
+            .Be(SubsidiaryStatus.Unchanged);
+        Context.Saves.Should().BeEmpty();
+        Context.ChangeTracker.Entries().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenTheSaveBreaksTheCurrentLinkIndex_ShouldGiveUpdatedFromTheSecondLookUp()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var raced = StoredLink(subsidiaries[0] with { JoinerDate = SecondJoinerDate }, ParentId);
+        raced.ExternalSubsidiaryId = ExternalSubsidiaryId;
+        Subject.CurrentLinkLookups.Enqueue([]);
+        Subject.CurrentLinkLookups.Enqueue([raced]);
+        Context.Failures.Enqueue(UniqueViolation("ux_subsidiary_current"));
+
+        var result = await AddAsync(subsidiaries);
+
+        var updated = result.Should().BeOfType<SubsidiariesAdded>().Which.Subsidiaries.Should().ContainSingle().Subject;
+        updated.Status.Should().Be(SubsidiaryStatus.Updated);
+        updated.Link.ExternalSubsidiaryId.Should().Be(ExternalSubsidiaryId);
+        Subject.TransactionCalls.Should().Be(1);
+        Context.Saves.Should().HaveCount(2);
+        Changes(Context.Saves[0]).Should().ContainSingle().Which.Should().Be((raced, EntityState.Modified));
+        raced.ValidTo.Should().Be(FirstJoinerDate);
+        Changes(Context.Saves[1]).Should().ContainSingle().Which.Should().Be((updated.Link, EntityState.Added));
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenTheSaveBreaksTheCurrentLinkIndex_ShouldGiveTheConflictOfTheSecondLookUp()
+    {
+        var otherParentId = Guid.CreateVersion7();
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        Subject.CurrentLinkLookups.Enqueue([]);
+        Subject.CurrentLinkLookups.Enqueue([StoredLink(subsidiaries[0], otherParentId)]);
+        Context.Failures.Enqueue(UniqueViolation("ux_subsidiary_current"));
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiaryConflicts>()
+            .Which.Conflicts.Should()
+            .Equal(
+                new SubsidiaryConflict(
+                    subsidiaries[0].OrganisationId,
+                    SubsidiaryConflictReason.HasAnotherParent,
+                    otherParentId
+                )
+            );
+        Context.Saves.Should().BeEmpty();
+        Context.ChangeTracker.Entries().Should().BeEmpty();
+        Logger.Entries.Should().ContainSingle().Which.Message.Should().Contain("Refused 1 ");
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenTheSaveBreaksTheCurrentLinkIndexTwice_ShouldThrowTheSecondFailure()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var second = UniqueViolation("ux_subsidiary_current");
+        Context.Failures.Enqueue(UniqueViolation("ux_subsidiary_current"));
+        Context.Failures.Enqueue(second);
+
+        var act = () => AddAsync(subsidiaries);
+
+        (await act.Should().ThrowAsync<DbUpdateException>()).Which.Should().BeSameAs(second);
+        Subject.CurrentLinkLookupCount.Should().Be(2);
+        Logger.Entries.Should().BeEmpty();
+    }
+
+    private static readonly Dictionary<string, Func<DbUpdateException>> FailuresByName = new()
+    {
+        ["another unique index"] = () => UniqueViolation("subsidiary_pkey"),
+        ["another error on ux_subsidiary_current"] = () =>
+            Failure(PostgresErrorCodes.CheckViolation, "ux_subsidiary_current"),
+        ["a foreign key"] = () => Failure(PostgresErrorCodes.ForeignKeyViolation, "fk_subsidiary_child_organisation"),
+        ["not from Postgres"] = () => new DbUpdateException("Failed"),
+    };
+
+    public static TheoryData<string> OtherFailures => [.. FailuresByName.Keys];
+
+    [Theory]
+    [MemberData(nameof(OtherFailures))]
+    public async Task AddAsync_WhenAnythingElseFails_ShouldThrowAfterOneLookUp(string failureName)
+    {
+        var failure = FailuresByName[failureName]();
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        Context.Failures.Enqueue(failure);
+
+        var act = () => AddAsync(subsidiaries);
+
+        (await act.Should().ThrowAsync<DbUpdateException>()).Which.Should().BeSameAs(failure);
+        Subject.CurrentLinkLookupCount.Should().Be(1);
+    }
+
+    [Fact]
     public void CurrentLinks_ShouldReadOnlyRowsWithNoValidTo()
     {
         var sql = Subject.CurrentLinksSql(Service);
@@ -630,6 +772,15 @@ public class SubsidiaryServiceTests
             ValidFrom = subsidiary.JoinerDate,
         };
 
+    private static DbUpdateException UniqueViolation(string constraintName) =>
+        Failure(PostgresErrorCodes.UniqueViolation, constraintName);
+
+    private static DbUpdateException Failure(string sqlState, string constraintName) =>
+        new(
+            "An error occurred while saving the entity changes.",
+            new PostgresException("Failed", "ERROR", "ERROR", sqlState, constraintName: constraintName)
+        );
+
     private sealed class FakeContext()
         : PostgresDbContext(
             new DbContextOptionsBuilder<PostgresDbContext>()
@@ -637,11 +788,17 @@ public class SubsidiaryServiceTests
                 .Options
         )
     {
+        /// <summary>The failures the next saves throw, in call order; a failed save is not recorded.</summary>
+        public Queue<DbUpdateException> Failures { get; } = new();
+
         /// <summary>The links tracked at each save, with their state.</summary>
         public List<List<(Subsidiary Link, EntityState State)>> Saves { get; } = [];
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
+            if (Failures.TryDequeue(out var failure))
+                throw failure;
+
             Saves.Add(ChangeTracker.Entries<Subsidiary>().Select(entry => (entry.Entity, entry.State)).ToList());
             ChangeTracker.AcceptAllChanges();
 
@@ -686,22 +843,42 @@ public class SubsidiaryServiceTests
         /// <summary>The number of calls that saved in a transaction.</summary>
         public int TransactionCalls { get; private set; }
 
+        /// <summary>The number of current-link look-ups.</summary>
+        public int CurrentLinkLookupCount { get; private set; }
+
+        /// <summary>The number of parent and subsidiary organisation look-ups.</summary>
+        public int OrganisationLookupCount { get; private set; }
+
         public string CurrentLinksSql(string service) => CurrentLinks(service).ToQueryString();
 
-        protected override Task<bool> OrganisationExistsAsync(Guid id, CancellationToken cancellationToken) =>
-            Task.FromResult(ParentExists && id == ParentId);
+        protected override Task<bool> OrganisationExistsAsync(Guid id, CancellationToken cancellationToken)
+        {
+            OrganisationLookupCount++;
+
+            return Task.FromResult(ParentExists && id == ParentId);
+        }
 
         // Reversed, as the query gives the stored ids in no set order
         protected override Task<List<Guid>> FindOrganisationIdsAsync(
             IReadOnlyCollection<Guid> ids,
             CancellationToken cancellationToken
-        ) => Task.FromResult(ids.Where(StoredOrganisationIds.Contains).Reverse().ToList());
+        )
+        {
+            OrganisationLookupCount++;
+
+            return Task.FromResult(ids.Where(StoredOrganisationIds.Contains).Reverse().ToList());
+        }
 
         protected override Task<List<Subsidiary>> FindCurrentLinksAsync(
             string service,
             IReadOnlyCollection<Guid> childIds,
             CancellationToken cancellationToken
-        ) => Task.FromResult(CurrentLinkLookups.TryDequeue(out var links) ? links : []);
+        )
+        {
+            CurrentLinkLookupCount++;
+
+            return Task.FromResult(CurrentLinkLookups.TryDequeue(out var links) ? links : []);
+        }
 
         // The fake context has no database to open a transaction on
         protected override Task SaveInTransactionAsync(

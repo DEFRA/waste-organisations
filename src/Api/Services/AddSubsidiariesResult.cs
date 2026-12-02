@@ -5,7 +5,8 @@ namespace Defra.WasteOrganisations.Api.Services;
 
 /// <summary>
 /// The outcome of <see cref="ISubsidiaryService.AddAsync"/>: the links of the request, an unknown
-/// parent, or the request's organisation ids that no organisation has (spec 0010, Persistence).
+/// parent, the request's organisation ids that no organisation has, or the request items that
+/// cannot be added (spec 0010, Persistence).
 /// </summary>
 public abstract record AddSubsidiariesResult
 {
