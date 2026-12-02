@@ -55,6 +55,8 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
         var endedLink = links.Single(link => link.Id == storedLink.Id);
         endedLink.ValidFrom.Should().Be(EarlierJoinerDate);
         endedLink.ValidTo.Should().Be(LaterJoinerDate);
+        endedLink.CreatedAt.Should().Be(storedLink.CreatedAt);
+        endedLink.UpdatedAt.Should().BeAfter(storedLink.UpdatedAt);
         ShouldBeTheOnlyCurrentLink(links, parentId, LaterJoinerDate);
     }
 
