@@ -7,10 +7,10 @@ namespace Defra.WasteOrganisations.Api.Services;
 /// <summary>
 /// Links stored organisations to a parent organisation through the request's
 /// <see cref="PostgresDbContext"/> (spec 0010, Persistence). An item whose current link has
-/// another parent is a conflict, and any conflict stores nothing. An item whose current link
-/// already has this parent and joiner date is kept unchanged; every other item becomes a new link,
-/// and one whose current link has this parent and another joiner date fails the save on
-/// <c>ux_subsidiary_current</c>.
+/// another parent is a conflict, as is an item with no current link that is an ancestor of the
+/// parent, and any conflict stores nothing. An item whose current link already has this parent and
+/// joiner date is kept unchanged; every other item becomes a new link, and one whose current link
+/// has this parent and another joiner date fails the save on <c>ux_subsidiary_current</c>.
 /// </summary>
 /// <remarks>
 /// No explicit transaction is opened: <c>EnableRetryOnFailure</c> is on, and its execution
@@ -49,15 +49,13 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
             link.ChildOrganisationId
         );
 
+        var ancestorIds = subsidiaries.Any(subsidiary => !currentLinks.ContainsKey(subsidiary.OrganisationId))
+            ? await FindAncestorIdsAsync(organisationId, service, cancellationToken)
+            : [];
+
         var conflicts = subsidiaries
-            .Select(subsidiary => currentLinks.GetValueOrDefault(subsidiary.OrganisationId))
-            .OfType<Subsidiary>()
-            .Where(current => current.ParentOrganisationId != organisationId)
-            .Select(current => new SubsidiaryConflict(
-                current.ChildOrganisationId,
-                SubsidiaryConflictReason.HasAnotherParent,
-                current.ParentOrganisationId
-            ))
+            .Select(subsidiary => ConflictOf(subsidiary.OrganisationId, organisationId, currentLinks, ancestorIds))
+            .OfType<SubsidiaryConflict>()
             .ToList();
         if (conflicts.Count > 0)
         {
@@ -101,6 +99,49 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         return new SubsidiariesAdded(outcomes);
     }
 
+    private static SubsidiaryConflict? ConflictOf(
+        Guid childId,
+        Guid organisationId,
+        Dictionary<Guid, Subsidiary> currentLinks,
+        HashSet<Guid> ancestorIds
+    )
+    {
+        if (currentLinks.TryGetValue(childId, out var current))
+            return current.ParentOrganisationId == organisationId
+                ? null
+                : new SubsidiaryConflict(
+                    childId,
+                    SubsidiaryConflictReason.HasAnotherParent,
+                    current.ParentOrganisationId
+                );
+
+        return ancestorIds.Contains(childId)
+            ? new SubsidiaryConflict(childId, SubsidiaryConflictReason.CircularRelationship, null)
+            : null;
+    }
+
+    /// <summary>
+    /// The organisations above the parent through current links in the service. The walk stops at
+    /// an id it has already seen, so a stored circle cannot hold it (spec 0010, Decisions, "Circle walk").
+    /// </summary>
+    private async Task<HashSet<Guid>> FindAncestorIdsAsync(
+        Guid organisationId,
+        string service,
+        CancellationToken cancellationToken
+    )
+    {
+        var ancestorIds = new HashSet<Guid>();
+        var childId = organisationId;
+        while (
+            await FindCurrentParentIdAsync(service, childId, cancellationToken) is { } parentId
+            && parentId != organisationId
+            && ancestorIds.Add(parentId)
+        )
+            childId = parentId;
+
+        return ancestorIds;
+    }
+
     private static Subsidiary NewLink(Guid organisationId, string service, SubsidiaryToAdd subsidiary) =>
         new()
         {
@@ -125,6 +166,17 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         CancellationToken cancellationToken
     ) =>
         CurrentLinks(service).Where(link => childIds.Contains(link.ChildOrganisationId)).ToListAsync(cancellationToken);
+
+    /// <summary>The parent of the current link in the service of one organisation, or null.</summary>
+    protected virtual Task<Guid?> FindCurrentParentIdAsync(
+        string service,
+        Guid childId,
+        CancellationToken cancellationToken
+    ) =>
+        CurrentLinks(service)
+            .Where(link => link.ChildOrganisationId == childId)
+            .Select(link => (Guid?)link.ParentOrganisationId)
+            .FirstOrDefaultAsync(cancellationToken);
 
     /// <summary>Whether an organisation has the given id, read untracked.</summary>
     protected virtual Task<bool> OrganisationExistsAsync(Guid id, CancellationToken cancellationToken) =>
