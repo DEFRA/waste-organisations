@@ -1,8 +1,11 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Claims;
+using AwesomeAssertions;
 using Defra.WasteOrganisations.Api.Authentication;
 using Defra.WasteOrganisations.Api.Data;
+using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -70,16 +73,47 @@ public abstract class IntegrationTestBase
             countryIso = "GB",
         };
 
-    protected static async Task<HttpResponseMessage> PostAsync(object body, HttpClient? client = null)
+    protected static Task<HttpResponseMessage> PostAsync(object body, HttpClient? client = null) =>
+        SendAsync(HttpMethod.Post, Testing.Endpoints.Organisations.Post(), JsonContent.Create(body), client: client);
+
+    protected static async Task<HttpResponseMessage> SendAsync(
+        HttpMethod method,
+        string path,
+        HttpContent? content = null,
+        string? accept = AcceptV2,
+        HttpClient? client = null
+    )
     {
         using var defaultClient = CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Post, Testing.Endpoints.Organisations.Post())
-        {
-            Content = JsonContent.Create(body),
-        };
-        request.Headers.TryAddWithoutValidation("Accept", AcceptV2);
+        using var request = new HttpRequestMessage(method, path) { Content = content };
+        if (accept is not null)
+            request.Headers.TryAddWithoutValidation("Accept", accept);
 
         return await (client ?? defaultClient).SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
+    protected static async Task<Guid> CreateOrganisationAsync()
+    {
+        var body = new
+        {
+            organisation = new
+            {
+                name = "Acme Waste Ltd",
+                companiesHouseNumber = CompaniesHouseNumbers.Generate(),
+                regulatorNation = "GB-ENG",
+                organisationType = "LTD",
+                addresses = new[] { Address(NewSuffix(), "REGISTERED") },
+            },
+        };
+        var response = await PostAsync(body);
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        response.StatusCode.Should().Be(HttpStatusCode.Created, content);
+
+        var created = await response.Content.ReadFromJsonAsync<CreateOrganisationResponse>(
+            TestContext.Current.CancellationToken
+        );
+
+        return created!.Organisation.Id;
     }
 
     private static string GenerateJwt(string clientId)

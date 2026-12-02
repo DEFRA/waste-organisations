@@ -1,8 +1,6 @@
-using System.Net;
 using System.Reflection;
 using AwesomeAssertions;
 using Defra.WasteOrganisations.Api.Data;
-using Defra.WasteOrganisations.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -56,19 +54,7 @@ public class PostgresTestDataFixtureTests : IntegrationTestBase
     public async Task ClearAsync_AfterAnOrganisationIsStored_ShouldEmptyTestTablesAndKeepSeededRows()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var body = new
-        {
-            organisation = new
-            {
-                name = "Acme Waste Ltd",
-                companiesHouseNumber = CompaniesHouseNumbers.Generate(),
-                regulatorNation = "GB-ENG",
-                organisationType = "LTD",
-                addresses = new[] { Address(NewSuffix(), "REGISTERED") },
-            },
-        };
-        var response = await PostAsync(body);
-        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        await CreateOrganisationAsync();
         await using var provider = BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<PostgresDbContext>();

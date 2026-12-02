@@ -67,6 +67,23 @@ public class EndpointTestBase : IClassFixture<ApiWebApplicationFactory>
         return client;
     }
 
+    protected async Task<HttpResponseMessage> SendAsync(
+        HttpMethod method,
+        string path,
+        HttpContent? content = null,
+        HttpClient? client = null,
+        string? acceptHeaderValue = null
+    )
+    {
+        client ??= CreateClient();
+        var request = new HttpRequestMessage(method, path) { Content = content };
+
+        if (acceptHeaderValue is not null)
+            request.Headers.TryAddWithoutValidation("Accept", acceptHeaderValue);
+
+        return await client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
     private static string GenerateClientName(TestUser testUser, AclOptions.ClientType clientType)
     {
         const string prefix = "IntegrationTest";

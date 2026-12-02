@@ -5,6 +5,7 @@ using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Endpoints;
 using Defra.WasteOrganisations.Api.Endpoints.Organisations;
 using Defra.WasteOrganisations.Api.Endpoints.Organisations.Registrations;
+using Defra.WasteOrganisations.Api.Endpoints.Organisations.Subsidiaries;
 using Defra.WasteOrganisations.Api.Services;
 using Defra.WasteOrganisations.Api.Utils;
 using Defra.WasteOrganisations.Api.Utils.Health;
@@ -32,6 +33,9 @@ try
         // Without this, bad request detail will only be thrown in DEVELOPMENT mode
         o.ThrowOnBadRequest = true;
     });
+    builder.Services.Configure<RouteOptions>(options =>
+        options.ConstraintMap.Add(WasteServiceRouteConstraint.Name, typeof(WasteServiceRouteConstraint))
+    );
     builder.Services.AddHsts(options =>
     {
         options.IncludeSubDomains = true;
@@ -65,6 +69,7 @@ try
         options.AddDocumentTransformer<RequiredMembersDocumentTransformer>();
         options.AddOperationTransformer<AcceptHeaderOperationTransformer>();
         options.AddSchemaTransformer<CreateOrganisationSchemaTransformer>();
+        options.AddSchemaTransformer<AddSubsidiariesSchemaTransformer>();
     });
     builder.Services.AddAuthenticationAuthorization();
     builder.Services.AddApiVersioning();
@@ -75,6 +80,7 @@ try
     builder.Services.AddTransient<IOrganisationService, OrganisationService>();
     builder.Services.AddTransient<OrganisationRegistrationService>();
     builder.Services.AddScoped<IPostgresOrganisationService, PostgresOrganisationService>();
+    builder.Services.AddScoped<ISubsidiaryService, SubsidiaryService>();
 
     var app = builder.Build();
 

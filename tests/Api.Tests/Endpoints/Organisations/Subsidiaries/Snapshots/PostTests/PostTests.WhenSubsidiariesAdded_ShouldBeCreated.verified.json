@@ -1,0 +1,14 @@
+﻿{
+  "subsidiaries": [
+    {
+      "organisationId": "0199c0f6-1f7a-7c8e-9f3a-5b2d8c4e7a10",
+      "joinerDate": "2026-09-01",
+      "status": "CREATED"
+    },
+    {
+      "organisationId": "0199c0f6-2a3b-7d4e-8f5a-6c7d8e9f0a1b",
+      "joinerDate": "2026-10-15",
+      "status": "CREATED"
+    }
+  ]
+}
