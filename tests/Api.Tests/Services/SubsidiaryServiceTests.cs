@@ -249,6 +249,23 @@ public class SubsidiaryServiceTests
     }
 
     [Fact]
+    public async Task AddAsync_WhenTheStrategyRunsTheSavesAgain_ShouldSendBothSavesInFull()
+    {
+        Subject.SaveRuns = 2;
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var storedLink = StoredLink(new(subsidiaries[0].OrganisationId, SecondJoinerDate), ParentId);
+        Subject.CurrentLinkLookups.Enqueue([storedLink]);
+
+        var result = await AddAsync(subsidiaries);
+
+        var newLink = result.Should().BeOfType<SubsidiariesAdded>().Which.Subsidiaries.Single().Link;
+        Context.Saves.Should().HaveCount(4);
+        Changes(Context.Saves[2]).Should().Equal((storedLink, EntityState.Modified));
+        Changes(Context.Saves[3]).Should().Equal((newLink, EntityState.Added));
+        storedLink.ValidTo.Should().Be(FirstJoinerDate);
+    }
+
+    [Fact]
     public async Task AddAsync_WhenLinkedWithAnEarlierDate_ShouldEndTheStoredLinkOnItsOwnValidFrom()
     {
         var subsidiaries = StoredSubsidiaries(SecondJoinerDate);
@@ -735,6 +752,14 @@ public class SubsidiaryServiceTests
         sql.Split("valid_to IS NULL").Should().HaveCount(2);
     }
 
+    [Fact]
+    public void CurrentLinks_ShouldReadOnlyRowsOfTheService()
+    {
+        var sql = Subject.CurrentLinksSql(Service);
+
+        sql.Should().MatchRegex(@"\.service = @\w+");
+    }
+
     private static void ShouldBeNewLink(Subsidiary link, SubsidiaryToAdd subsidiary)
     {
         link.Id.Version.Should().Be(7);
@@ -845,6 +870,9 @@ public class SubsidiaryServiceTests
         /// <summary>The organisation ids whose current parent was read, in call order.</summary>
         public List<Guid> ParentLookups { get; } = [];
 
+        /// <summary>The number of times each transaction runs its saves, as an execution strategy retry does.</summary>
+        public int SaveRuns { get; set; } = 1;
+
         /// <summary>The number of calls that saved in a transaction.</summary>
         public int TransactionCalls { get; private set; }
 
@@ -897,7 +925,8 @@ public class SubsidiaryServiceTests
             TransactionCalls++;
             var savesBefore = _context.Saves.Count;
 
-            await save(cancellationToken);
+            for (var run = 0; run < SaveRuns; run++)
+                await save(cancellationToken);
 
             SavesInTransaction += _context.Saves.Count - savesBefore;
         }
