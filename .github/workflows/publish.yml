@@ -51,11 +51,11 @@ jobs:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Build and Publish
-        uses: DEFRA/cdp-build-action/build@54ced5c5344c8b9620561a1628fe8f3d858e9871 # main
+        uses: DEFRA/cdp-build-action/build@e48f64a5c90fe53773bce0bd5d8195fbd19aae95 # main
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish database migrations
-        uses: DEFRA/cdp-build-action/publish-db-migrations@54ced5c5344c8b9620561a1628fe8f3d858e9871 # main
+        uses: DEFRA/cdp-build-action/publish-db-migrations@e48f64a5c90fe53773bce0bd5d8195fbd19aae95 # main
         with:
           path: ./changelog
           github-token: ${{ secrets.GITHUB_TOKEN }}
