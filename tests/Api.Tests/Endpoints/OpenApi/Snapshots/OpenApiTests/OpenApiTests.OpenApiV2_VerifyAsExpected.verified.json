@@ -69,7 +69,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/CreateOrganisationConflictResponse"
                 }
               }
             }
@@ -246,7 +246,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/AddSubsidiariesConflictResponse"
                 }
               }
             }
@@ -404,6 +404,55 @@
         ],
         "description": "A kind of address an organisation has."
       },
+      "AddSubsidiariesConflictResponse": {
+        "required": [
+          "subsidiaries"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subsidiaries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubsidiaryConflictResponse"
+            },
+            "description": "The request items that cannot be added, in request order, each with its reason."
+          }
+        },
+        "description": "Problem details that list every request item that cannot be added as a subsidiary."
+      },
       "AddSubsidiariesRequest": {
         "required": [
           "subsidiaries"
@@ -436,6 +485,53 @@
           }
         },
         "description": "The body of a `201` from `POST /organisations/{id}/subsidiaries/{service}`: one item\nfor each item of the request, in request order."
+      },
+      "CreateOrganisationConflictResponse": {
+        "required": [
+          "organisationId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "organisationId": {
+            "type": "string",
+            "description": "The id of the stored organisation that has the Companies House number.",
+            "format": "uuid"
+          }
+        },
+        "description": "Problem details for a Companies House number that is already stored, with the id of the\norganisation that has it."
       },
       "CreateOrganisationRequest": {
         "required": [
@@ -783,6 +879,37 @@
           "GB-NIR"
         ],
         "description": "The nation whose regulator an organisation deals with, as an ISO 3166-2:GB code. For an\noverseas organisation this is not where it is based."
+      },
+      "SubsidiaryConflictResponse": {
+        "required": [
+          "organisationId",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "organisationId": {
+            "type": "string",
+            "description": "The id of the organisation that cannot be added as a subsidiary.",
+            "format": "uuid"
+          },
+          "reason": {
+            "enum": [
+              "HAS_ANOTHER_PARENT",
+              "CIRCULAR_RELATIONSHIP"
+            ],
+            "type": "string",
+            "description": "Why it cannot be added: `HAS_ANOTHER_PARENT` or `CIRCULAR_RELATIONSHIP`."
+          },
+          "parentOrganisationId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The current parent of the subsidiary for `HAS_ANOTHER_PARENT`; otherwise absent.",
+            "format": "uuid"
+          }
+        },
+        "description": "One request item of a `409` from `POST /organisations/{id}/subsidiaries/{service}`, and\nwhy it cannot be added. Null members are omitted rather than written as null."
       },
       "SubsidiaryRequest": {
         "required": [

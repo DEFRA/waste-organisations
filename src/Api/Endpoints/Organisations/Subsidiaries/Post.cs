@@ -23,7 +23,7 @@ public static class Post
             .Produces<AddSubsidiariesResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
             .Produces(StatusCodes.Status404NotFound)
-            .ProducesProblem(StatusCodes.Status409Conflict)
+            .Produces<AddSubsidiariesConflictResponse>(StatusCodes.Status409Conflict, "application/problem+json")
             .ProducesProblem(StatusCodes.Status500InternalServerError)
             .RequireAuthorization(PolicyNames.Write)
             .WithApiVersions(2)
@@ -64,9 +64,12 @@ public static class Post
 
     private static ProblemHttpResult Conflict(SubsidiaryConflicts conflicts) =>
         TypedResults.Problem(
-            statusCode: StatusCodes.Status409Conflict,
-            title: "Subsidiaries cannot be added",
-            detail: "One or more subsidiaries cannot be added to this organisation.",
-            extensions: new Dictionary<string, object?> { ["subsidiaries"] = conflicts.ToConflictResponses() }
+            new AddSubsidiariesConflictResponse
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Subsidiaries cannot be added",
+                Detail = "One or more subsidiaries cannot be added to this organisation.",
+                Subsidiaries = conflicts.ToConflictResponses(),
+            }
         );
 }
