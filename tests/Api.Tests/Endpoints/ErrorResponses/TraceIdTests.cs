@@ -158,13 +158,15 @@ public class TraceIdTests(ApiWebApplicationFactory factory, ITestOutputHelper ou
         (await TraceIdOf(response)).Should().NotBeNullOrWhiteSpace().And.NotBe(RequestId);
     }
 
-    [Fact]
-    public async Task WhenVersionIsMalformed_ShouldKeepFrameworkTraceId()
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("3")]
+    public async Task WhenVersionIsNotSupported_ShouldKeepFrameworkTraceId(string version)
     {
         var response = await SendWithRequestId(
             HttpMethod.Get,
             Testing.Endpoints.Organisations.Get(s_id),
-            acceptHeaderValue: $"{MediaType}; version=abc"
+            acceptHeaderValue: $"{MediaType}; version={version}"
         );
 
         response.StatusCode.Should().Be(HttpStatusCode.NotAcceptable);
