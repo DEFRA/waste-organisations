@@ -41,7 +41,7 @@ try
         options.IncludeSubDomains = true;
         options.MaxAge = TimeSpan.FromDays(365);
     });
-    builder.Services.AddProblemDetails();
+    builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ProblemDetailsTraceId.Apply);
     builder.Services.AddHealth();
     // The documents in the ReDoc version dropdown, the default first; a new API version adds its document here
     var openApiDocuments = new[]
