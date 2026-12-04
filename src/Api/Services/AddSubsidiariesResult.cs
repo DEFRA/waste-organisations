@@ -1,10 +1,12 @@
+using System.Text.Json.Serialization;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 
 namespace Defra.WasteOrganisations.Api.Services;
 
 /// <summary>
 /// The outcome of <see cref="ISubsidiaryService.AddAsync"/>: the links of the request, an unknown
-/// parent, or the request's organisation ids that no organisation has (spec 0010, Persistence).
+/// parent, the request's organisation ids that no organisation has, or the request items that
+/// cannot be added (spec 0010, Persistence).
 /// </summary>
 public abstract record AddSubsidiariesResult
 {
@@ -34,6 +36,45 @@ public sealed record ParentOrganisationNotFound : AddSubsidiariesResult;
 public sealed record SubsidiaryOrganisationsNotFound(IReadOnlyList<Guid> OrganisationIds) : AddSubsidiariesResult;
 
 /// <summary>
+/// The request items that cannot be added, in request order. Nothing is stored.
+/// </summary>
+public sealed record SubsidiaryConflicts(IReadOnlyList<SubsidiaryConflict> Conflicts) : AddSubsidiariesResult;
+
+/// <summary>
+/// One request item that cannot be added, and why.
+/// </summary>
+/// <param name="OrganisationId">The organisation id of the request item.</param>
+/// <param name="Reason">Why the item cannot be added.</param>
+/// <param name="ParentOrganisationId">
+/// The current parent of the subsidiary for <see cref="SubsidiaryConflictReason.HasAnotherParent"/>;
+/// otherwise null.
+/// </param>
+public sealed record SubsidiaryConflict(
+    Guid OrganisationId,
+    SubsidiaryConflictReason Reason,
+    Guid? ParentOrganisationId
+);
+
+/// <summary>
+/// Why a request item cannot be added to the parent.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum SubsidiaryConflictReason
+{
+    /// <summary>
+    /// The subsidiary has a current link to another parent in the service.
+    /// </summary>
+    [JsonStringEnumMemberName("HAS_ANOTHER_PARENT")]
+    HasAnotherParent,
+
+    /// <summary>
+    /// The subsidiary is an ancestor of the parent, so the link would close a circle.
+    /// </summary>
+    [JsonStringEnumMemberName("CIRCULAR_RELATIONSHIP")]
+    CircularRelationship,
+}
+
+/// <summary>
 /// What <see cref="ISubsidiaryService.AddAsync"/> did to the link of one request item.
 /// </summary>
 public enum SubsidiaryStatus
@@ -42,4 +83,15 @@ public enum SubsidiaryStatus
     /// A new link was stored.
     /// </summary>
     Created,
+
+    /// <summary>
+    /// The current link already has this parent and joiner date, so nothing was stored.
+    /// </summary>
+    Unchanged,
+
+    /// <summary>
+    /// The current link had this parent and another joiner date: it was ended and a new link was
+    /// stored.
+    /// </summary>
+    Updated,
 }

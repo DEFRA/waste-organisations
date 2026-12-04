@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Defra.WasteOrganisations.Api.Data.Postgres;
 using Defra.WasteOrganisations.Api.Dtos;
+using Defra.WasteOrganisations.Api.Extensions;
 using Defra.WasteOrganisations.Api.Mapping;
 using Defra.WasteOrganisations.Api.Services;
 using Microsoft.AspNetCore.OpenApi;
@@ -11,8 +12,8 @@ namespace Defra.WasteOrganisations.Api.Endpoints.Organisations.Subsidiaries;
 /// <summary>
 /// Adds to the <c>POST /organisations/{id}/subsidiaries/{service}</c> schemas what the OpenAPI
 /// package cannot read from the DTOs and the route: the formats of the members bound as strings,
-/// the <c>minItems</c> of <c>subsidiaries</c>, and the values of <c>status</c> and of the
-/// <c>service</c> path parameter (spec 0010).
+/// the <c>minItems</c> of <c>subsidiaries</c>, and the values of <c>status</c>, of the <c>reason</c>
+/// of a <c>409</c> item and of the <c>service</c> path parameter (spec 0010).
 /// </summary>
 public class AddSubsidiariesSchemaTransformer : IOpenApiSchemaTransformer
 {
@@ -49,6 +50,16 @@ public class AddSubsidiariesSchemaTransformer : IOpenApiSchemaTransformer
         )
         {
             schema.Enum = [.. Enum.GetValues<SubsidiaryStatus>().Select(s => JsonValue.Create(s.ToWireValue()))];
+        }
+        else if (
+            property?.DeclaringType == typeof(SubsidiaryConflictResponse)
+            && property.Name == SubsidiaryConflictResponse.ReasonMember
+        )
+        {
+            schema.Enum =
+            [
+                .. Enum.GetValues<SubsidiaryConflictReason>().Select(r => JsonValue.Create(r.ToJsonValue())),
+            ];
         }
         else if (
             context.ParameterDescription?.RouteInfo?.Constraints?.OfType<WasteServiceRouteConstraint>().Any() == true

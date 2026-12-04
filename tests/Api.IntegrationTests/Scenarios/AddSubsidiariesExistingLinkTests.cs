@@ -1,0 +1,381 @@
+using System.Net;
+using System.Net.Http.Json;
+using AwesomeAssertions;
+using Defra.WasteOrganisations.Api.Data;
+using Defra.WasteOrganisations.Api.Data.Postgres;
+using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
+using Defra.WasteOrganisations.Api.Dtos;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
+
+// The v2 add-subsidiaries for a subsidiary that already has a current link (spec 0010, Tests:
+// Jira Scenarios 4 to 6, 9 and 10, and concurrent requests), against the Compose stack
+public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
+{
+    private const string EarlierDate = "2026-09-01";
+    private const string LaterDate = "2026-10-15";
+
+    private static readonly DateOnly EarlierJoinerDate = new(2026, 9, 1);
+    private static readonly DateOnly LaterJoinerDate = new(2026, 10, 15);
+
+    [Fact]
+    public async Task SameRequestTwice_ShouldBeUnchangedAndChangeNoRow()
+    {
+        var parentId = await CreateOrganisationAsync();
+        var firstId = await CreateOrganisationAsync();
+        var secondId = await CreateOrganisationAsync();
+        var body = Subsidiaries((firstId, EarlierDate), (secondId, LaterDate));
+        await ShouldAddAsync(parentId, body);
+        var linksBefore = await StoredLinksOfParentAsync(parentId);
+
+        var added = await ShouldAddAsync(parentId, body);
+
+        added
+            .Should()
+            .Equal(Response(firstId, EarlierJoinerDate, "UNCHANGED"), Response(secondId, LaterJoinerDate, "UNCHANGED"));
+        var linksAfter = await StoredLinksOfParentAsync(parentId);
+        linksAfter.Should().HaveCount(2).And.BeEquivalentTo(linksBefore);
+    }
+
+    [Fact]
+    public async Task LaterJoinerDate_ShouldEndTheStoredLinkOnThatDateAndStoreANewOne()
+    {
+        var parentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        await ShouldAddAsync(parentId, Subsidiaries((childId, EarlierDate)));
+        var storedLink = (await StoredLinksOfChildAsync(childId)).Single();
+
+        var added = await ShouldAddAsync(parentId, Subsidiaries((childId, LaterDate)));
+
+        added.Should().Equal(Response(childId, LaterJoinerDate, "UPDATED"));
+        var links = await StoredLinksOfChildAsync(childId);
+        links.Should().HaveCount(2);
+        var endedLink = links.Single(link => link.Id == storedLink.Id);
+        endedLink.ValidFrom.Should().Be(EarlierJoinerDate);
+        endedLink.ValidTo.Should().Be(LaterJoinerDate);
+        endedLink.CreatedAt.Should().Be(storedLink.CreatedAt);
+        endedLink.UpdatedAt.Should().BeAfter(storedLink.UpdatedAt);
+        ShouldBeTheOnlyCurrentLink(links, parentId, LaterJoinerDate);
+    }
+
+    // The ended record keeps its own valid_from as its valid_to, so no record ends before it starts
+    [Fact]
+    public async Task EarlierJoinerDate_ShouldEndTheStoredLinkOnItsOwnValidFromAndStoreANewOne()
+    {
+        var parentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        await ShouldAddAsync(parentId, Subsidiaries((childId, LaterDate)));
+        var storedLink = (await StoredLinksOfChildAsync(childId)).Single();
+
+        var added = await ShouldAddAsync(parentId, Subsidiaries((childId, EarlierDate)));
+
+        added.Should().Equal(Response(childId, EarlierJoinerDate, "UPDATED"));
+        var links = await StoredLinksOfChildAsync(childId);
+        links.Should().HaveCount(2);
+        var endedLink = links.Single(link => link.Id == storedLink.Id);
+        endedLink.ValidFrom.Should().Be(LaterJoinerDate);
+        endedLink.ValidTo.Should().Be(LaterJoinerDate);
+        ShouldBeTheOnlyCurrentLink(links, parentId, EarlierJoinerDate);
+    }
+
+    [Fact]
+    public async Task NewUnchangedAndRedatedSubsidiaries_ShouldEachGetTheirStatusInRequestOrder()
+    {
+        var parentId = await CreateOrganisationAsync();
+        var newId = await CreateOrganisationAsync();
+        var unchangedId = await CreateOrganisationAsync();
+        var redatedId = await CreateOrganisationAsync();
+        await ShouldAddAsync(parentId, Subsidiaries((unchangedId, EarlierDate), (redatedId, EarlierDate)));
+
+        var added = await ShouldAddAsync(
+            parentId,
+            Subsidiaries((newId, EarlierDate), (unchangedId, EarlierDate), (redatedId, LaterDate))
+        );
+
+        added
+            .Should()
+            .Equal(
+                Response(newId, EarlierJoinerDate, "CREATED"),
+                Response(unchangedId, EarlierJoinerDate, "UNCHANGED"),
+                Response(redatedId, LaterJoinerDate, "UPDATED")
+            );
+        var links = await StoredLinksOfParentAsync(parentId);
+        links.Should().HaveCount(4);
+        ShouldBeTheOnlyCurrentLink(
+            links.Where(link => link.ChildOrganisationId == redatedId),
+            parentId,
+            LaterJoinerDate
+        );
+    }
+
+    [Fact]
+    public async Task DateChangeWithASubsidiaryOfAnotherParent_ShouldBeConflictAndChangeNoRow()
+    {
+        var parentId = await CreateOrganisationAsync();
+        var otherParentId = await CreateOrganisationAsync();
+        var redatedId = await CreateOrganisationAsync();
+        var otherParentsChildId = await CreateOrganisationAsync();
+        await ShouldAddAsync(parentId, Subsidiaries((redatedId, EarlierDate)));
+        await ShouldAddAsync(otherParentId, Subsidiaries((otherParentsChildId, EarlierDate)));
+        var linksBefore = await StoredLinksOfChildrenAsync(redatedId, otherParentsChildId);
+
+        var conflicts = await ShouldConflictAsync(
+            parentId,
+            Subsidiaries((redatedId, LaterDate), (otherParentsChildId, EarlierDate))
+        );
+
+        conflicts
+            .Should()
+            .Equal(
+                new SubsidiaryConflictResponse
+                {
+                    OrganisationId = otherParentsChildId,
+                    Reason = "HAS_ANOTHER_PARENT",
+                    ParentOrganisationId = otherParentId,
+                }
+            );
+        var linksAfter = await StoredLinksOfChildrenAsync(redatedId, otherParentsChildId);
+        linksAfter.Should().HaveCount(2).And.BeEquivalentTo(linksBefore);
+    }
+
+    [Fact]
+    public async Task SubsidiaryWhoseLinkWasEnded_ShouldBeAddedToAnotherParent()
+    {
+        var firstParentId = await CreateOrganisationAsync();
+        var secondParentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        await ShouldAddAsync(firstParentId, Subsidiaries((childId, EarlierDate)));
+        await EndCurrentLinkOfChildAsync(childId, LaterJoinerDate);
+
+        var added = await ShouldAddAsync(secondParentId, Subsidiaries((childId, LaterDate)));
+
+        added.Should().Equal(Response(childId, LaterJoinerDate, "CREATED"));
+        var links = await StoredLinksOfChildAsync(childId);
+        links.Should().HaveCount(2);
+        ShouldBeTheOnlyCurrentLink(links, secondParentId, LaterJoinerDate);
+    }
+
+    [Fact]
+    public async Task ParentAddedUnderItsOwnSubsidiary_ShouldBeConflictAndStoreNoRow()
+    {
+        var firstId = await CreateOrganisationAsync();
+        var secondId = await CreateOrganisationAsync();
+        await ShouldAddAsync(secondId, Subsidiaries((firstId, EarlierDate)));
+
+        var conflicts = await ShouldConflictAsync(firstId, Subsidiaries((secondId, EarlierDate)));
+
+        conflicts
+            .Should()
+            .Equal(new SubsidiaryConflictResponse { OrganisationId = secondId, Reason = "CIRCULAR_RELATIONSHIP" });
+        (await StoredLinksOfParentAsync(firstId)).Should().BeEmpty();
+        (await StoredLinksOfChildAsync(secondId)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TenConcurrentIdenticalRequests_ShouldAllSucceedAndStoreOneLink()
+    {
+        var parentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        var body = Subsidiaries((childId, EarlierDate));
+
+        var responses = await Task.WhenAll(
+            Enumerable.Range(0, 10).Select(_ => AddAsync(parentId, WasteServiceCodes.Rpd, body))
+        );
+
+        var statuses = new List<string>();
+        foreach (var response in responses)
+            statuses.Add((await ShouldBeAddedAsync(response)).Single().Status);
+        statuses.Should().BeEquivalentTo(["CREATED", .. Enumerable.Repeat("UNCHANGED", 9)]);
+        var links = await StoredLinksOfChildAsync(childId);
+        links.Should().ContainSingle();
+        ShouldBeTheOnlyCurrentLink(links, parentId, EarlierJoinerDate);
+    }
+
+    [Fact]
+    public async Task OneSubsidiaryAddedToTwoParentsConcurrently_ShouldBeCreatedOnceAndConflictOnce()
+    {
+        var firstParentId = await CreateOrganisationAsync();
+        var secondParentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        var body = Subsidiaries((childId, EarlierDate));
+
+        var responses = await Task.WhenAll(
+            AddAsync(firstParentId, WasteServiceCodes.Rpd, body),
+            AddAsync(secondParentId, WasteServiceCodes.Rpd, body)
+        );
+
+        var created = responses
+            .Should()
+            .ContainSingle(response => response.StatusCode == HttpStatusCode.Created)
+            .Subject;
+        var refused = responses.Single(response => response != created);
+        var winnerId = created == responses[0] ? firstParentId : secondParentId;
+        (await ShouldBeAddedAsync(created)).Should().Equal(Response(childId, EarlierJoinerDate, "CREATED"));
+        (await ShouldBeConflictAsync(refused))
+            .Should()
+            .Equal(
+                new SubsidiaryConflictResponse
+                {
+                    OrganisationId = childId,
+                    Reason = "HAS_ANOTHER_PARENT",
+                    ParentOrganisationId = winnerId,
+                }
+            );
+        var links = await StoredLinksOfChildAsync(childId);
+        links.Should().ContainSingle();
+        ShouldBeTheOnlyCurrentLink(links, winnerId, EarlierJoinerDate);
+    }
+
+    // The uncommitted link holds the request's insert after its ended-link save, so the commit
+    // makes the second save of the request's transaction break ux_subsidiary_current
+    [Fact]
+    public async Task DateChangeWithARacedNewSubsidiary_ShouldBeConflictAndKeepTheStoredLink()
+    {
+        var firstParentId = await CreateOrganisationAsync();
+        var secondParentId = await CreateOrganisationAsync();
+        var redatedId = await CreateOrganisationAsync();
+        var racedId = await CreateOrganisationAsync();
+        await ShouldAddAsync(firstParentId, Subsidiaries((redatedId, EarlierDate)));
+        var linksBefore = await StoredLinksOfChildAsync(redatedId);
+
+        await using var provider = BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<PostgresDbContext>();
+        Task<HttpResponseMessage>? request = null;
+        await context
+            .Database.CreateExecutionStrategy()
+            .ExecuteAsync(
+                async token =>
+                {
+                    await using var transaction = await context.Database.BeginTransactionAsync(token);
+                    context.Subsidiaries.Add(
+                        new Subsidiary
+                        {
+                            Id = Guid.CreateVersion7(),
+                            ParentOrganisationId = secondParentId,
+                            ChildOrganisationId = racedId,
+                            Service = WasteServiceCodes.Rpd,
+                            ValidFrom = EarlierJoinerDate,
+                        }
+                    );
+                    await context.SaveChangesAsync(token);
+
+                    request = AddAsync(
+                        firstParentId,
+                        WasteServiceCodes.Rpd,
+                        Subsidiaries((redatedId, LaterDate), (racedId, EarlierDate))
+                    );
+                    await WaitUntilASubsidiaryInsertWaitsForALockAsync(request);
+                    await transaction.CommitAsync(token);
+                },
+                TestContext.Current.CancellationToken
+            );
+
+        (await ShouldBeConflictAsync(await request!))
+            .Should()
+            .Equal(
+                new SubsidiaryConflictResponse
+                {
+                    OrganisationId = racedId,
+                    Reason = "HAS_ANOTHER_PARENT",
+                    ParentOrganisationId = secondParentId,
+                }
+            );
+        var linksAfter = await StoredLinksOfChildAsync(redatedId);
+        linksAfter.Should().ContainSingle().And.BeEquivalentTo(linksBefore);
+    }
+
+    private static async Task<SubsidiaryResponse[]> ShouldAddAsync(Guid parentId, object body) =>
+        await ShouldBeAddedAsync(await AddAsync(parentId, WasteServiceCodes.Rpd, body));
+
+    private static async Task<SubsidiaryResponse[]> ShouldBeAddedAsync(HttpResponseMessage response)
+    {
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created, content);
+        response.Headers.Location.Should().BeNull();
+        var added = await response.Content.ReadFromJsonAsync<AddSubsidiariesResponse>(
+            TestContext.Current.CancellationToken
+        );
+
+        return added!.Subsidiaries;
+    }
+
+    private static async Task<SubsidiaryConflictResponse[]> ShouldConflictAsync(Guid parentId, object body) =>
+        await ShouldBeConflictAsync(await AddAsync(parentId, WasteServiceCodes.Rpd, body));
+
+    private static async Task<SubsidiaryConflictResponse[]> ShouldBeConflictAsync(HttpResponseMessage response)
+    {
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict, content);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+        response.Headers.Location.Should().BeNull();
+        var problem = await response.Content.ReadFromJsonAsync<ConflictProblem>(TestContext.Current.CancellationToken);
+
+        return problem!.Subsidiaries;
+    }
+
+    private static Task<List<Subsidiary>> StoredLinksOfChildrenAsync(params Guid[] childIds) =>
+        StoredLinksAsync(link => childIds.Contains(link.ChildOrganisationId));
+
+    private static async Task EndCurrentLinkOfChildAsync(Guid childId, DateOnly validTo)
+    {
+        await using var provider = BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<PostgresDbContext>();
+        var currentLink = await context.Subsidiaries.SingleAsync(
+            link => link.ChildOrganisationId == childId && link.ValidTo == null,
+            TestContext.Current.CancellationToken
+        );
+        currentLink.ValidTo = validTo;
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    // Reads pg_stat_activity on its own connection: a transaction sees one snapshot of it
+    private static async Task WaitUntilASubsidiaryInsertWaitsForALockAsync(Task request)
+    {
+        await using var provider = BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<PostgresDbContext>();
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!request.IsCompleted && DateTime.UtcNow < deadline)
+        {
+            var waitingInserts = await context
+                .Database.SqlQuery<int>(
+                    $"""
+                    SELECT count(*)::int AS "Value" FROM pg_stat_activity
+                    WHERE pid <> pg_backend_pid() AND wait_event_type = 'Lock'
+                    AND query LIKE '%INSERT INTO subsidiary%'
+                    """
+                )
+                .SingleAsync(TestContext.Current.CancellationToken);
+            if (waitingInserts > 0)
+                return;
+
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Fail("No INSERT INTO subsidiary waited for a lock before the request ended or timed out");
+    }
+
+    private sealed record ConflictProblem(SubsidiaryConflictResponse[] Subsidiaries);
+
+    private static SubsidiaryResponse Response(Guid organisationId, DateOnly joinerDate, string status) =>
+        new()
+        {
+            OrganisationId = organisationId,
+            JoinerDate = joinerDate,
+            Status = status,
+        };
+
+    private static void ShouldBeTheOnlyCurrentLink(IEnumerable<Subsidiary> links, Guid parentId, DateOnly joinerDate)
+    {
+        var currentLink = links.Where(link => link.ValidTo is null).Should().ContainSingle().Subject;
+        currentLink.ParentOrganisationId.Should().Be(parentId);
+        currentLink.Service.Should().Be(WasteServiceCodes.Rpd);
+        currentLink.ValidFrom.Should().Be(joinerDate);
+    }
+}

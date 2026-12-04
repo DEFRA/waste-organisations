@@ -1,24 +1,20 @@
-using System.Linq.Expressions;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Defra.WasteOrganisations.Api.Authentication;
-using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Data.Postgres;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Testing;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
 
 // The v2 add-subsidiaries against the Compose stack, with organisations this class creates through
 // the v2 POST (spec 0010, Tests). Every organisation is new, so no subsidiary has a current link yet.
 // A rejected request uses a stored parent and child, so a check that let it through would store a row
-public class AddSubsidiariesTests : IntegrationTestBase
+public class AddSubsidiariesTests : AddSubsidiariesTestBase
 {
     private const string MediaType = "application/vnd.defra.waste-organisations+json";
 
@@ -282,14 +278,6 @@ public class AddSubsidiariesTests : IntegrationTestBase
         await ShouldStoreNothingAsync(parentId, childId);
     }
 
-    private static object Subsidiaries(params (Guid OrganisationId, string JoinerDate)[] items) =>
-        new
-        {
-            subsidiaries = items
-                .Select(item => new { organisationId = item.OrganisationId, joinerDate = item.JoinerDate })
-                .ToArray(),
-        };
-
     private static JsonObject Items(params JsonObject[] items) =>
         new() { ["subsidiaries"] = new JsonArray([.. items]) };
 
@@ -299,43 +287,10 @@ public class AddSubsidiariesTests : IntegrationTestBase
     private static async Task<(Guid ParentId, Guid ChildId)> CreateParentAndChildAsync() =>
         (await CreateOrganisationAsync(), await CreateOrganisationAsync());
 
-    private static Task<HttpResponseMessage> AddAsync(
-        Guid parentId,
-        string service,
-        object body,
-        string? accept = AcceptV2,
-        HttpClient? client = null
-    ) =>
-        SendAsync(
-            HttpMethod.Post,
-            Testing.Endpoints.Organisations.SubsidiariesPost(parentId.ToString(), service),
-            JsonContent.Create(body),
-            accept,
-            client
-        );
-
     private static async Task ShouldStoreNothingAsync(Guid parentId, Guid childId)
     {
         (await StoredLinksOfParentAsync(parentId)).Should().BeEmpty();
         (await StoredLinksOfChildAsync(childId)).Should().BeEmpty();
-    }
-
-    private static Task<List<Subsidiary>> StoredLinksOfParentAsync(Guid parentId) =>
-        StoredLinksAsync(link => link.ParentOrganisationId == parentId);
-
-    private static Task<List<Subsidiary>> StoredLinksOfChildAsync(Guid childId) =>
-        StoredLinksAsync(link => link.ChildOrganisationId == childId);
-
-    private static async Task<List<Subsidiary>> StoredLinksAsync(Expression<Func<Subsidiary, bool>> predicate)
-    {
-        await using var provider = BuildServiceProvider();
-        await using var scope = provider.CreateAsyncScope();
-        var context = scope.ServiceProvider.GetRequiredService<PostgresDbContext>();
-
-        return await context
-            .Subsidiaries.AsNoTracking()
-            .Where(predicate)
-            .ToListAsync(TestContext.Current.CancellationToken);
     }
 
     private static void ShouldBeNewLink(Subsidiary link, Guid parentId, DateOnly joinerDate)

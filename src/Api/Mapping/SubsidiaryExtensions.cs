@@ -1,4 +1,5 @@
 using Defra.WasteOrganisations.Api.Dtos;
+using Defra.WasteOrganisations.Api.Extensions;
 using Defra.WasteOrganisations.Api.Services;
 
 // ReSharper disable ConvertToExtensionBlock
@@ -44,6 +45,20 @@ public static class SubsidiaryExtensions
                 })
                 .ToArray(),
         };
+
+    /// <summary>
+    /// Builds the items of the <c>409</c> body: one for each conflict, in order, with the wire value
+    /// of its reason.
+    /// </summary>
+    public static SubsidiaryConflictResponse[] ToConflictResponses(this SubsidiaryConflicts result) =>
+        result
+            .Conflicts.Select(conflict => new SubsidiaryConflictResponse
+            {
+                OrganisationId = conflict.OrganisationId,
+                Reason = conflict.Reason.ToJsonValue(),
+                ParentOrganisationId = conflict.ParentOrganisationId,
+            })
+            .ToArray();
 
     /// <summary>
     /// Builds the validation errors of <paramref name="result"/>: <c>No organisation has this id.</c>
