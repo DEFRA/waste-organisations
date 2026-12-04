@@ -111,6 +111,66 @@ public class TraceIdTests(ApiWebApplicationFactory factory, ITestOutputHelper ou
         (await TraceIdOf(response)).Should().Be(RequestId);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public async Task WhenV2RequestIdIsMissingOrBlank_ShouldKeepFrameworkTraceId(string? requestId)
+    {
+        var response = await SendWithRequestId(
+            HttpMethod.Post,
+            Testing.Endpoints.Organisations.Post(),
+            new StringContent("{}", Encoding.UTF8, "application/json"),
+            requestId
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await TraceIdOf(response)).Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public async Task WhenV1RequestIsInvalid_ShouldKeepFrameworkTraceId()
+    {
+        var response = await SendWithRequestId(
+            HttpMethod.Put,
+            Testing.Endpoints.Organisations.Put(s_id),
+            JsonContent.Create(new { BusinessCountry = "Invalid" }),
+            acceptHeaderValue: null
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await TraceIdOf(response)).Should().NotBeNullOrWhiteSpace().And.NotBe(RequestId);
+    }
+
+    [Fact]
+    public async Task WhenV1ServiceThrows_ShouldKeepFrameworkTraceId()
+    {
+        MockOrganisationService
+            .Get(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Throws(new InvalidOperationException("Test failure"));
+
+        var response = await SendWithRequestId(
+            HttpMethod.Get,
+            Testing.Endpoints.Organisations.Get(s_id),
+            acceptHeaderValue: null
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+        (await TraceIdOf(response)).Should().NotBeNullOrWhiteSpace().And.NotBe(RequestId);
+    }
+
+    [Fact]
+    public async Task WhenVersionIsMalformed_ShouldKeepFrameworkTraceId()
+    {
+        var response = await SendWithRequestId(
+            HttpMethod.Get,
+            Testing.Endpoints.Organisations.Get(s_id),
+            acceptHeaderValue: $"{MediaType}; version=abc"
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotAcceptable);
+        (await TraceIdOf(response)).Should().NotBeNullOrWhiteSpace().And.NotBe(RequestId);
+    }
+
     // Stands in for PostgresOrganisationService: sets the navigations and timestamps the stored
     // organisation has, as the response mapping needs them
     private void GivenTheServiceStoresTheOrganisation()
