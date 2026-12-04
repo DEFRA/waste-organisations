@@ -184,6 +184,6 @@ public class TraceIdTests(ApiWebApplicationFactory factory, ITestOutputHelper ou
     {
         var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
-        return JsonNode.Parse(content)!["traceId"]?.GetValue<string>();
+        return JsonNode.Parse(content)?["traceId"]?.GetValue<string>();
     }
 }
