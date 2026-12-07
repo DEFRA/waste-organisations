@@ -449,7 +449,8 @@
               "$ref": "#/components/schemas/SubsidiaryConflictResponse"
             },
             "description": "The request items that cannot be added, in request order, each with its reason."
-          }
+          },
+          "traceId": "{Scrubbed}"
         },
         "description": "Problem details that list every request item that cannot be added as a subsidiary."
       },
@@ -529,7 +530,8 @@
             "type": "string",
             "description": "The id of the stored organisation that has the Companies House number.",
             "format": "uuid"
-          }
+          },
+          "traceId": "{Scrubbed}"
         },
         "description": "Problem details for a Companies House number that is already stored, with the id of the\norganisation that has it."
       },
@@ -619,7 +621,8 @@
                 "type": "string"
               }
             }
-          }
+          },
+          "traceId": "{Scrubbed}"
         }
       },
       "OrganisationDetailsResponse": {
@@ -868,7 +871,8 @@
               "null",
               "string"
             ]
-          }
+          },
+          "traceId": "{Scrubbed}"
         }
       },
       "RegulatorNation": {

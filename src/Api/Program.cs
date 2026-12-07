@@ -70,6 +70,7 @@ try
         options.AddOperationTransformer<AcceptHeaderOperationTransformer>();
         options.AddSchemaTransformer<CreateOrganisationSchemaTransformer>();
         options.AddSchemaTransformer<AddSubsidiariesSchemaTransformer>();
+        options.AddSchemaTransformer<ProblemDetailsTraceIdSchemaTransformer>();
     });
     builder.Services.AddAuthenticationAuthorization();
     builder.Services.AddApiVersioning();
