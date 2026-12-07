@@ -77,7 +77,7 @@ public class TraceIdTests(ApiWebApplicationFactory factory, ITestOutputHelper ou
     [Fact]
     public async Task WhenV2OrganisationExists_ShouldReturnRequestIdAsTraceId()
     {
-        GivenTheNumberIsStored();
+        GivenAnOrganisationWithTheCompaniesHouseNumberIsStored();
 
         var response = await SendWithRequestId(
             HttpMethod.Post,
@@ -151,7 +151,7 @@ public class TraceIdTests(ApiWebApplicationFactory factory, ITestOutputHelper ou
         (await TraceIdOf(response)).Should().NotBeNullOrWhiteSpace().And.NotBe(RequestId);
     }
 
-    private void GivenTheNumberIsStored()
+    private void GivenAnOrganisationWithTheCompaniesHouseNumberIsStored()
     {
         MockPostgresOrganisationService
             .OrganisationTypeIdAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
