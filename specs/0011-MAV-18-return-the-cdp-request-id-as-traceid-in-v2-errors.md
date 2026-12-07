@@ -46,7 +46,7 @@ Neither OpenAPI document has ever listed `traceId`: the framework adds it to eve
 
 ### README
 
-One sentence in "API v2": the `traceId` of a v2 error is the `trace.id` to search for in the CDP logs.
+The "API v2" section is removed. A README gives an overview of the service, not the behaviour of individual endpoints, which the OpenAPI documents describe (Decisions, "README").
 
 ### Work breakdown
 
@@ -54,7 +54,7 @@ One pull request: it is one rule, applied in one place.
 
 | Slice | Work | Criteria | Size | Verified by |
 |---|---|---|---|---|
-| 1 | `ProblemDetailsTraceId`, its registration in `Program.cs`, the tests and the README sentence; "OpenAPI": `ProblemDetailsTraceIdSchemaTransformer`, its registration and the v2 OpenAPI snapshot. No change to endpoints, logging configuration or the v1 OpenAPI document | 1 to 8 | well within the guide | `Api.Tests`, through `WebApplicationFactory`: every case of criteria 1 to 5; `OpenApiTests` for criterion 8, the v2 snapshot changed and the v1 snapshot unchanged. `Api.IntegrationTests` and `Api.V1.Tests`: existing tests pass unedited (criteria 6 and 7). By hand after deployment: the `traceId` of a v2 error finds its entries in OpenSearch |
+| 1 | `ProblemDetailsTraceId`, its registration in `Program.cs`, the tests and the README change; "OpenAPI": `ProblemDetailsTraceIdSchemaTransformer`, its registration and the v2 OpenAPI snapshot. No change to endpoints, logging configuration or the v1 OpenAPI document | 1 to 8 | well within the guide | `Api.Tests`, through `WebApplicationFactory`: every case of criteria 1 to 5; `OpenApiTests` for criterion 8, the v2 snapshot changed and the v1 snapshot unchanged. `Api.IntegrationTests` and `Api.V1.Tests`: existing tests pass unedited (criteria 6 and 7). By hand after deployment: the `traceId` of a v2 error finds its entries in OpenSearch |
 
 ## Acceptance Criteria
 
@@ -84,6 +84,7 @@ One pull request: it is one rule, applied in one place.
 | Same member | `traceId` keeps its name and changes its value, so the response shape stays the same. Spec 0008 describes `traceId` as the member the framework adds; for v2 this spec supersedes that for its value |
 | No version above 2 | The rule checks for v2 exactly. No later version is planned: v2 is meant to replace v1, and versioning is then deprecated (author, 4 December 2026). The version check in `ProblemDetailsTraceId` is removed with versioning, and the rule then covers every error |
 | OpenAPI | `traceId` is documented in `/openapi/v2.json`, with its fallback (raised in review of pull request 306, author, 7 December 2026). It had never been documented in either document, so this adds a member the API has always returned, not a new one. v1 stays undocumented, in line with the v1 freeze |
+| README | The README's "API v2" section is removed rather than given a sentence about `traceId` (raised in review of pull request 306, author, 7 December 2026). It described individual endpoints, which a README should not; their behaviour is in `/openapi/v2.json` and in specs 0005 to 0011. The delivered specs that name that section are records and are not edited |
 | Malformed `version` | It keeps the framework's id, because the request cannot be identified as v2 (proposed in this spec) |
 
 ## Open Questions
@@ -102,5 +103,5 @@ None. CDP already adds the header, and the API already logs it.
 
 ## Notes
 
-- The "OpenAPI" subsection and criterion 8 were added on 7 December 2026, after review of pull request 306; the spec was not yet delivered, so it was edited in place.
+- The "OpenAPI" subsection, criterion 8 and the README change were made on 7 December 2026, after review of pull request 306; the spec was not yet delivered, so it was edited in place.
 - A prototype of this rule was run on 4 December 2026 in a copy of the repo. It gave the results in the table above for v1 and v2 requests, and the existing `Api.Tests` passed.
