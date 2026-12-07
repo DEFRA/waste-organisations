@@ -15,18 +15,18 @@
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
     <PackageReference Include="AspNetCore.HealthChecks.MongoDb" Version="9.0.0" />
     <PackageReference Include="AspNetCore.HealthChecks.NpgSql" Version="9.0.0" />
-    <PackageReference Include="Serilog.AspNetCore" Version="11.0.0" />
+    <PackageReference Include="Serilog.AspNetCore" Version="11.0.1" />
     <PackageReference Include="Serilog.Enrichers.ClientInfo" Version="3.0.0" />
     <PackageReference Include="Serilog.Enrichers.Environment" Version="3.0.1" />
     <PackageReference Include="Serilog.Enrichers.Thread" Version="4.0.0" />
-    <PackageReference Include="Serilog.Settings.Configuration" Version="11.0.0" />
-    <PackageReference Include="Serilog.Sinks.Async" Version="2.1.0" />
+    <PackageReference Include="Serilog.Settings.Configuration" Version="11.0.1" />
+    <PackageReference Include="Serilog.Sinks.Async" Version="2.2.0" />
     <PackageReference Include="Elastic.CommonSchema.Serilog" Version="9.0.0" />
     <PackageReference Include="Elastic.Serilog.Enrichers.Web" Version="9.0.0" />
     <PackageReference Include="MongoDB.Driver.Authentication.AWS" Version="3.14.1" />
     <PackageReference Include="MongoDB.Driver" Version="3.14.1" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
-    <PackageReference Include="AWSSDK.RDS" Version="4.1.2.1" />
+    <PackageReference Include="AWSSDK.RDS" Version="4.1.3" />
     <!--
       Pinned so that AWSSDK.RDS 4.x can restore. MongoDB.Driver.Authentication.AWS 3.12.0 depends on
       AWSSDK.SecurityToken 3.7, which requires AWSSDK.Core < 4.0; this direct 4.x reference wins that

@@ -21,7 +21,7 @@ public static class Post
             )
             .Produces<CreateOrganisationResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
-            .ProducesProblem(StatusCodes.Status409Conflict)
+            .Produces<CreateOrganisationConflictResponse>(StatusCodes.Status409Conflict, "application/problem+json")
             .ProducesProblem(StatusCodes.Status500InternalServerError)
             .RequireAuthorization(PolicyNames.Write)
             .WithApiVersions(2)
@@ -78,10 +78,13 @@ public static class Post
         httpContext.Response.Headers.Location = location;
 
         return TypedResults.Problem(
-            statusCode: StatusCodes.Status409Conflict,
-            title: "Organisation already exists",
-            detail: "An organisation with this companiesHouseNumber already exists.",
-            extensions: new Dictionary<string, object?> { ["organisationId"] = existingId }
+            new CreateOrganisationConflictResponse
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Organisation already exists",
+                Detail = "An organisation with this companiesHouseNumber already exists.",
+                OrganisationId = existingId,
+            }
         );
     }
 }

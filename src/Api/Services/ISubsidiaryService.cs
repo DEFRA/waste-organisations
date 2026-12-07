@@ -15,8 +15,10 @@ public interface ISubsidiaryService
     /// <summary>
     /// Returns <see cref="ParentOrganisationNotFound"/> when no organisation has
     /// <paramref name="organisationId"/>, and <see cref="SubsidiaryOrganisationsNotFound"/> when
-    /// any item names an unknown organisation; both store nothing. Otherwise stores the links and
-    /// returns <see cref="SubsidiariesAdded"/>.
+    /// any item names an unknown organisation, and <see cref="SubsidiaryConflicts"/> when any item
+    /// cannot be added; all three store nothing. Otherwise stores each new or replaced link and
+    /// returns <see cref="SubsidiariesAdded"/>. When a concurrent request stores a current link of
+    /// an item first, evaluates the request once more against the committed rows.
     /// </summary>
     Task<AddSubsidiariesResult> AddAsync(
         Guid organisationId,

@@ -145,6 +145,58 @@ public class SubsidiaryExtensionsTests
             );
     }
 
+    [Fact]
+    public void ToConflictResponses_ShouldKeepOrderAndGiveTheWireValueOfEachReason()
+    {
+        var result = new SubsidiaryConflicts([
+            new SubsidiaryConflict(ThirdId, SubsidiaryConflictReason.CircularRelationship, null),
+            new SubsidiaryConflict(FirstId, SubsidiaryConflictReason.HasAnotherParent, SecondId),
+        ]);
+
+        var responses = result.ToConflictResponses();
+
+        responses
+            .Should()
+            .Equal(
+                new SubsidiaryConflictResponse { OrganisationId = ThirdId, Reason = "CIRCULAR_RELATIONSHIP" },
+                new SubsidiaryConflictResponse
+                {
+                    OrganisationId = FirstId,
+                    Reason = "HAS_ANOTHER_PARENT",
+                    ParentOrganisationId = SecondId,
+                }
+            );
+    }
+
+    [Fact]
+    public void ToConflictResponses_WhenSerialised_WithNoParentOrganisationId_ShouldOmitIt()
+    {
+        var result = new SubsidiaryConflicts([
+            new SubsidiaryConflict(FirstId, SubsidiaryConflictReason.CircularRelationship, null),
+        ]);
+
+        var json = JsonSerializer.SerializeToElement(result.ToConflictResponses());
+
+        var item = json[0];
+        item.TryGetProperty("parentOrganisationId", out _).Should().BeFalse();
+        item.GetProperty("organisationId").GetString().Should().Be(FirstId.ToString());
+        item.GetProperty("reason").GetString().Should().Be("CIRCULAR_RELATIONSHIP");
+    }
+
+    [Fact]
+    public void ToConflictResponses_WhenSerialised_WithAParentOrganisationId_ShouldGiveIt()
+    {
+        var result = new SubsidiaryConflicts([
+            new SubsidiaryConflict(FirstId, SubsidiaryConflictReason.HasAnotherParent, SecondId),
+        ]);
+
+        var json = JsonSerializer.SerializeToElement(result.ToConflictResponses());
+
+        var item = json[0];
+        item.GetProperty("parentOrganisationId").GetString().Should().Be(SecondId.ToString());
+        item.GetProperty("reason").GetString().Should().Be("HAS_ANOTHER_PARENT");
+    }
+
     private static AddSubsidiariesRequest Request(params (string OrganisationId, string JoinerDate)[] items) =>
         new()
         {
