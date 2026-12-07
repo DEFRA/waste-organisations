@@ -450,7 +450,10 @@
             },
             "description": "The request items that cannot be added, in request order, each with its reason."
           },
-          "traceId": "{Scrubbed}"
+          "traceId": {
+            "type": "string",
+            "description": "The id to search for as `trace.id` in the Core Delivery Platform (CDP) logs: the value of the `x-cdp-request-id` header that CDP adds to each request. When the request has no such header, it is an id that the API creates, which is not in the logs."
+          }
         },
         "description": "Problem details that list every request item that cannot be added as a subsidiary."
       },
@@ -531,7 +534,10 @@
             "description": "The id of the stored organisation that has the Companies House number.",
             "format": "uuid"
           },
-          "traceId": "{Scrubbed}"
+          "traceId": {
+            "type": "string",
+            "description": "The id to search for as `trace.id` in the Core Delivery Platform (CDP) logs: the value of the `x-cdp-request-id` header that CDP adds to each request. When the request has no such header, it is an id that the API creates, which is not in the logs."
+          }
         },
         "description": "Problem details for a Companies House number that is already stored, with the id of the\norganisation that has it."
       },
@@ -622,7 +628,10 @@
               }
             }
           },
-          "traceId": "{Scrubbed}"
+          "traceId": {
+            "type": "string",
+            "description": "The id to search for as `trace.id` in the Core Delivery Platform (CDP) logs: the value of the `x-cdp-request-id` header that CDP adds to each request. When the request has no such header, it is an id that the API creates, which is not in the logs."
+          }
         }
       },
       "OrganisationDetailsResponse": {
@@ -872,7 +881,10 @@
               "string"
             ]
           },
-          "traceId": "{Scrubbed}"
+          "traceId": {
+            "type": "string",
+            "description": "The id to search for as `trace.id` in the Core Delivery Platform (CDP) logs: the value of the `x-cdp-request-id` header that CDP adds to each request. When the request has no such header, it is an id that the API creates, which is not in the logs."
+          }
         }
       },
       "RegulatorNation": {

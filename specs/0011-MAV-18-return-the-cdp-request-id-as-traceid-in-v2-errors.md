@@ -54,7 +54,7 @@ One pull request: it is one rule, applied in one place.
 
 | Slice | Work | Criteria | Size | Verified by |
 |---|---|---|---|---|
-| 1 | `ProblemDetailsTraceId`, its registration in `Program.cs`, the tests and the README change; "OpenAPI": `ProblemDetailsTraceIdSchemaTransformer`, its registration and the v2 OpenAPI snapshot. No change to endpoints, logging configuration or the v1 OpenAPI document | 1 to 8 | well within the guide | `Api.Tests`, through `WebApplicationFactory`: every case of criteria 1 to 5; `OpenApiTests` for criterion 8, the v2 snapshot changed and the v1 snapshot unchanged. `Api.IntegrationTests` and `Api.V1.Tests`: existing tests pass unedited (criteria 6 and 7). By hand after deployment: the `traceId` of a v2 error finds its entries in OpenSearch |
+| 1 | `ProblemDetailsTraceId`, its registration in `Program.cs`, the tests and the README change; "OpenAPI": `ProblemDetailsTraceIdSchemaTransformer`, its registration and the v2 OpenAPI snapshot. No change to endpoints, logging configuration or the v1 OpenAPI document | 1 to 8 | well within the guide | `Api.Tests`, through `WebApplicationFactory`: every case of criteria 1 to 5; `OpenApiTests` for criterion 8: the v2 snapshot shows `traceId` in each error schema and the v1 snapshot is unchanged. `Api.Tests` scrubs the framework's `traceId` by its value rather than by member name, so the snapshot shows the documented schema (raised in review of pull request 306, 7 December 2026). `Api.IntegrationTests` and `Api.V1.Tests`: existing tests pass unedited (criteria 6 and 7). By hand after deployment: the `traceId` of a v2 error finds its entries in OpenSearch |
 
 ## Acceptance Criteria
 
