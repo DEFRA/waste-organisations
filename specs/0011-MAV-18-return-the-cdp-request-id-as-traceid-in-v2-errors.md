@@ -6,7 +6,7 @@
 | Priority | P2 (Medium): errors are harder to investigate, but the logs can still be searched by time and path (author, 4 December 2026) |
 | Parent | MAV-10 Access to org data via Org API, through MAV-18 |
 | Risk | Low (see Risks) |
-| Source | The report of a `traceId` that matches no log entry, and the author's answers, 4 December 2026; the CDP documentation page "Tracing" as read on 4 December 2026 |
+| Source | The report of a `traceId` that matches no log entry, and the author's answers, 4 December 2026; the review comment on the README in pull request 306 and the author's answer, 7 December 2026; the CDP documentation page "Tracing" as read on 4 December 2026 |
 
 ## Problem/Opportunity
 
@@ -36,6 +36,14 @@ When the API writes a problem details body for a v2 request, it sets `traceId` t
 - The version comes from `AcceptHeaderVersionResolver.TryResolve`, because an error can happen before the version check has run.
 - The header name comes from the existing `TraceHeader` options, which logging also uses.
 
+### OpenAPI
+
+Neither OpenAPI document has ever listed `traceId`: the framework adds it to every problem details body, but no error schema names it. The v2 document now does.
+
+- A new schema transformer, `ProblemDetailsTraceIdSchemaTransformer` in `src/Api/Endpoints/`, adds an optional string member `traceId` to every schema whose type is `ProblemDetails` or derives from it: `ProblemDetails`, `HttpValidationProblemDetails`, `CreateOrganisationConflictResponse` and `AddSubsidiariesConflictResponse`.
+- Its description says that `traceId` is the value of the `x-cdp-request-id` header, to search for as `trace.id` in the CDP logs, and that it is an id the API creates when the header is missing.
+- `Program.cs` registers it for the v2 document only, so `/openapi/v1.json` is unchanged.
+
 ### README
 
 One sentence in "API v2": the `traceId` of a v2 error is the `trace.id` to search for in the CDP logs.
@@ -46,7 +54,7 @@ One pull request: it is one rule, applied in one place.
 
 | Slice | Work | Criteria | Size | Verified by |
 |---|---|---|---|---|
-| 1 | `ProblemDetailsTraceId`, its registration in `Program.cs`, the tests and the README sentence. No change to endpoints, logging configuration, OpenAPI documents or snapshots | 1 to 7 | well within the guide | `Api.Tests`, through `WebApplicationFactory`: every case of criteria 1 to 5. `Api.IntegrationTests` and `Api.V1.Tests`: existing tests pass unedited (criteria 6 and 7). By hand after deployment: the `traceId` of a v2 error finds its entries in OpenSearch |
+| 1 | `ProblemDetailsTraceId`, its registration in `Program.cs`, the tests and the README sentence; "OpenAPI": `ProblemDetailsTraceIdSchemaTransformer`, its registration and the v2 OpenAPI snapshot. No change to endpoints, logging configuration or the v1 OpenAPI document | 1 to 8 | well within the guide | `Api.Tests`, through `WebApplicationFactory`: every case of criteria 1 to 5; `OpenApiTests` for criterion 8, the v2 snapshot changed and the v1 snapshot unchanged. `Api.IntegrationTests` and `Api.V1.Tests`: existing tests pass unedited (criteria 6 and 7). By hand after deployment: the `traceId` of a v2 error finds its entries in OpenSearch |
 
 ## Acceptance Criteria
 
@@ -55,8 +63,9 @@ One pull request: it is one rule, applied in one place.
 - [ ] 3. A v2 error for a request whose `x-cdp-request-id` is missing or blank still has a non-empty `traceId`.
 - [ ] 4. A v1 `400` or `500` for a request with the header does not return the header's value as `traceId`.
 - [ ] 5. A `406` for a malformed `version` does not return the header's value as `traceId`.
-- [ ] 6. No other member, status code or header of an error response changes, and no `*.verified.*` file changes.
+- [ ] 6. No other member, status code or header of an error response changes, and no `*.verified.*` file changes other than the v2 OpenAPI snapshot.
 - [ ] 7. `Api.V1.Tests` passes with no test changed.
+- [ ] 8. In `/openapi/v2.json`, every error schema lists `traceId` as a string, with a description of where its value comes from and the fallback; `/openapi/v1.json` is unchanged.
 
 ## Out of Scope
 
@@ -64,6 +73,7 @@ One pull request: it is one rule, applied in one place.
 - Responses with an empty body, such as `401`, `403` and `404`. They have no `traceId`.
 - Returning the id in a response header or in successful responses.
 - Logging the framework's id.
+- Documenting `traceId` in `/openapi/v1.json`, where it has never been listed either.
 
 ## Decisions
 
@@ -73,6 +83,7 @@ One pull request: it is one rule, applied in one place.
 | v2 only | v1 keeps the framework's id (author, 4 December 2026), in line with the v1 freeze. A v1 error therefore still cannot be found in the logs by its `traceId` |
 | Same member | `traceId` keeps its name and changes its value, so the response shape stays the same. Spec 0008 describes `traceId` as the member the framework adds; for v2 this spec supersedes that for its value |
 | No version above 2 | The rule checks for v2 exactly. No later version is planned: v2 is meant to replace v1, and versioning is then deprecated (author, 4 December 2026). The version check in `ProblemDetailsTraceId` is removed with versioning, and the rule then covers every error |
+| OpenAPI | `traceId` is documented in `/openapi/v2.json`, with its fallback (raised in review of pull request 306, author, 7 December 2026). It had never been documented in either document, so this adds a member the API has always returned, not a new one. v1 stays undocumented, in line with the v1 freeze |
 | Malformed `version` | It keeps the framework's id, because the request cannot be identified as v2 (proposed in this spec) |
 
 ## Open Questions
@@ -91,4 +102,5 @@ None. CDP already adds the header, and the API already logs it.
 
 ## Notes
 
+- The "OpenAPI" subsection and criterion 8 were added on 7 December 2026, after review of pull request 306; the spec was not yet delivered, so it was edited in place.
 - A prototype of this rule was run on 4 December 2026 in a copy of the repo. It gave the results in the table above for v1 and v2 requests, and the existing `Api.Tests` passed.
