@@ -127,6 +127,11 @@ updates:
       interval: weekly
       time: '10:30'
       timezone: 'Europe/London'
+    groups:
+      # The build and production stages use paired DefraDigital images whose tags should stay on the same version.
+      docker-defradigital:
+        patterns:
+          - 'defradigital/*'
 
   - package-ecosystem: docker-compose
     directory: /
