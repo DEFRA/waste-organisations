@@ -7,13 +7,13 @@ namespace Defra.WasteOrganisations.Api.Services;
 
 /// <summary>
 /// Links stored organisations to a parent organisation through the request's
-/// <see cref="PostgresDbContext"/> (spec 0010, Persistence). An item with a link to another parent
-/// that overlaps its joiner date is a conflict (spec 0013, The rules), as is any item when the
-/// parent is the child of a link that overlaps its joiner date, and an item that is the parent of a
-/// link that overlaps its joiner date; any conflict stores nothing. An item whose current
-/// link already has this parent and joiner date is kept unchanged; every other item gets a new link
-/// and ends each link to this parent that overlaps its joiner date (spec 0013, Records for the same
-/// parent), so no two of its links to this parent cover the same date.
+/// <see cref="PostgresDbContext"/> (spec 0010, Persistence). An item whose current link already has
+/// this parent and joiner date is kept unchanged and is not checked. Every other item is a conflict
+/// when it has a link to another parent that overlaps its joiner date, when the parent is the child
+/// of a link that overlaps its joiner date, or when it is the parent of a link that overlaps its
+/// joiner date (spec 0013, The rules); any conflict stores nothing. Otherwise each such item gets a
+/// new link and ends each link to this parent that overlaps its joiner date (spec 0013, Records for
+/// the same parent), so no two of its links to this parent cover the same date.
 /// </summary>
 /// <remarks>
 /// A request that ends a link saves the ended links and then the new links in one transaction,
