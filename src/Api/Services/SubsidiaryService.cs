@@ -203,7 +203,7 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
                 );
 
         return ancestorIds.Contains(childId)
-            ? new SubsidiaryConflict(childId, SubsidiaryConflictReason.CircularRelationship, null)
+            ? new SubsidiaryConflict(childId, SubsidiaryConflictReason.ParentIsSubsidiary, null)
             : null;
     }
 

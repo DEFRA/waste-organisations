@@ -350,7 +350,7 @@ public class SubsidiaryServiceTests
             .Equal(
                 new SubsidiaryConflict(
                     subsidiaries[3].OrganisationId,
-                    SubsidiaryConflictReason.CircularRelationship,
+                    SubsidiaryConflictReason.ParentIsSubsidiary,
                     null
                 ),
                 new SubsidiaryConflict(
@@ -444,7 +444,7 @@ public class SubsidiaryServiceTests
     }
 
     [Fact]
-    public async Task AddAsync_WhenTheLinkClosesACircle_OfTwo_ShouldGiveCircularRelationshipAndSaveNothing()
+    public async Task AddAsync_WhenTheLinkClosesACircle_OfTwo_ShouldGiveParentIsSubsidiaryAndSaveNothing()
     {
         var subsidiaries = StoredSubsidiaries(FirstJoinerDate, SecondJoinerDate);
         Subject.CurrentParents[ParentId] = subsidiaries[1].OrganisationId;
@@ -458,7 +458,7 @@ public class SubsidiaryServiceTests
             .Equal(
                 new SubsidiaryConflict(
                     subsidiaries[1].OrganisationId,
-                    SubsidiaryConflictReason.CircularRelationship,
+                    SubsidiaryConflictReason.ParentIsSubsidiary,
                     null
                 )
             );
@@ -468,7 +468,7 @@ public class SubsidiaryServiceTests
     }
 
     [Fact]
-    public async Task AddAsync_WhenTheLinkClosesACircle_OfThree_ShouldGiveCircularRelationship()
+    public async Task AddAsync_WhenTheLinkClosesACircle_OfThree_ShouldGiveParentIsSubsidiary()
     {
         var grandparentId = Guid.CreateVersion7();
         var subsidiaries = StoredSubsidiaries(FirstJoinerDate, SecondJoinerDate);
@@ -483,7 +483,7 @@ public class SubsidiaryServiceTests
             .Should()
             .BeOfType<SubsidiaryConflicts>()
             .Which.Conflicts.Should()
-            .Equal(new SubsidiaryConflict(grandparentId, SubsidiaryConflictReason.CircularRelationship, null));
+            .Equal(new SubsidiaryConflict(grandparentId, SubsidiaryConflictReason.ParentIsSubsidiary, null));
         Subject.ParentLookups.Should().Equal(ParentId, subsidiaries[1].OrganisationId, grandparentId);
         Context.Saves.Should().BeEmpty();
     }
@@ -505,7 +505,7 @@ public class SubsidiaryServiceTests
             .Equal(
                 new SubsidiaryConflict(
                     subsidiaries[0].OrganisationId,
-                    SubsidiaryConflictReason.CircularRelationship,
+                    SubsidiaryConflictReason.ParentIsSubsidiary,
                     null
                 ),
                 new SubsidiaryConflict(

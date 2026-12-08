@@ -168,7 +168,7 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
 
         conflicts
             .Should()
-            .Equal(new SubsidiaryConflictResponse { OrganisationId = secondId, Reason = "CIRCULAR_RELATIONSHIP" });
+            .Equal(new SubsidiaryConflictResponse { OrganisationId = secondId, Reason = "PARENT_IS_SUBSIDIARY" });
         (await StoredLinksOfParentAsync(firstId)).Should().BeEmpty();
         (await StoredLinksOfChildAsync(secondId)).Should().BeEmpty();
     }

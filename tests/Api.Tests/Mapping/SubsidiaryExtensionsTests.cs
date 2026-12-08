@@ -149,7 +149,7 @@ public class SubsidiaryExtensionsTests
     public void ToConflictResponses_ShouldKeepOrderAndGiveTheWireValueOfEachReason()
     {
         var result = new SubsidiaryConflicts([
-            new SubsidiaryConflict(ThirdId, SubsidiaryConflictReason.CircularRelationship, null),
+            new SubsidiaryConflict(ThirdId, SubsidiaryConflictReason.SubsidiaryIsParent, null),
             new SubsidiaryConflict(FirstId, SubsidiaryConflictReason.HasAnotherParent, SecondId),
         ]);
 
@@ -158,7 +158,7 @@ public class SubsidiaryExtensionsTests
         responses
             .Should()
             .Equal(
-                new SubsidiaryConflictResponse { OrganisationId = ThirdId, Reason = "CIRCULAR_RELATIONSHIP" },
+                new SubsidiaryConflictResponse { OrganisationId = ThirdId, Reason = "SUBSIDIARY_IS_PARENT" },
                 new SubsidiaryConflictResponse
                 {
                     OrganisationId = FirstId,
@@ -172,7 +172,7 @@ public class SubsidiaryExtensionsTests
     public void ToConflictResponses_WhenSerialised_WithNoParentOrganisationId_ShouldOmitIt()
     {
         var result = new SubsidiaryConflicts([
-            new SubsidiaryConflict(FirstId, SubsidiaryConflictReason.CircularRelationship, null),
+            new SubsidiaryConflict(FirstId, SubsidiaryConflictReason.SubsidiaryIsParent, null),
         ]);
 
         var json = JsonSerializer.SerializeToElement(result.ToConflictResponses());
@@ -180,7 +180,7 @@ public class SubsidiaryExtensionsTests
         var item = json[0];
         item.TryGetProperty("parentOrganisationId", out _).Should().BeFalse();
         item.GetProperty("organisationId").GetString().Should().Be(FirstId.ToString());
-        item.GetProperty("reason").GetString().Should().Be("CIRCULAR_RELATIONSHIP");
+        item.GetProperty("reason").GetString().Should().Be("SUBSIDIARY_IS_PARENT");
     }
 
     [Fact]

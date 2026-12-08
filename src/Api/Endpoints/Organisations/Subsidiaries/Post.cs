@@ -18,7 +18,7 @@ public static class Post
             .WithTags("Subsidiaries")
             .WithSummary("Add subsidiaries to organisation")
             .WithDescription(
-                "Link stored organisations to the parent organisation of the path as its subsidiaries in the waste service of the path, with each joinerDate as the start of its link. An unknown parent or service gives 404. An organisationId that no organisation has gives 400 under its item. A subsidiary with another parent, or one that closes a circle, gives 409."
+                "Link stored organisations to the parent organisation of the path as its subsidiaries in the waste service of the path, with each joinerDate as the start of its link. An unknown parent or service gives 404. An organisationId that no organisation has gives 400 under its item. A subsidiary with another parent (HAS_ANOTHER_PARENT), a parent that is a subsidiary (PARENT_IS_SUBSIDIARY), or a subsidiary that is a parent (SUBSIDIARY_IS_PARENT) gives 409."
             )
             .Produces<AddSubsidiariesResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
