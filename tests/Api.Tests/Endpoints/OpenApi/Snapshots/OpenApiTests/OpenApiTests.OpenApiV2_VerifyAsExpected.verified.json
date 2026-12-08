@@ -272,6 +272,83 @@
             }
           }
         }
+      },
+      "get": {
+        "tags": [
+          "Subsidiaries"
+        ],
+        "summary": "Get subsidiaries of organisation",
+        "description": "Returns the direct subsidiaries of the organisation of the path in the waste service of the path.",
+        "operationId": "GetSubsidiaries",
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "description": "Selects v2 of the API: `application/vnd.defra.waste-organisations+json; version=2`. Without it, or with `version=1`, the request is served v1.",
+            "required": true,
+            "schema": {
+              "enum": [
+                "application/vnd.defra.waste-organisations+json; version=2"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "rpd"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetSubsidiariesResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable: the `Accept` header asks for an unsupported or malformed API version.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -582,6 +659,22 @@
           }
         },
         "description": "The body of a `200` from the v2 `GET /organisations/{id}`."
+      },
+      "GetSubsidiariesResponse": {
+        "required": [
+          "subsidiaries"
+        ],
+        "type": "object",
+        "properties": {
+          "subsidiaries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganisationDetailsResponse"
+            },
+            "description": "The direct subsidiaries of the organisation in the service, in ascending `id` order;\nempty when it has none."
+          }
+        },
+        "description": "The body of a `200` from the v2 `GET /organisations/{id}/subsidiaries/{service}`."
       },
       "HttpValidationProblemDetails": {
         "type": "object",
