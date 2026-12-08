@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Type | Improvement: the v2 `POST /organisations/{id}/subsidiaries/{service}` of spec 0010 refuses a link that would make an organisation a parent and a subsidiary in overlapping periods, judges "another parent" by overlapping periods instead of by current links, and drops the circle check, which can no longer fire. No schema change; every v1 endpoint and every other v2 endpoint is unchanged |
+| Type | Improvement: the v2 `POST /organisations/{id}/subsidiaries/{service}` of spec 0010 refuses a link that would make an organisation a parent and a subsidiary in overlapping periods, judges "another parent" by overlapping periods instead of by current links, drops the circle check, which can no longer fire, and ends every overlapping record for the same parent when a subsidiary is stored, so its records never cover the same date twice. No schema change; every v1 endpoint and every other v2 endpoint is unchanged |
 | Priority | P2 (Medium): a change to the rules of MAV-18, which is In Progress in MAV-10; no service consumes v2 yet, and it should land before MAV-19 and MAV-20 read the table |
 | Parent | MAV-10 Access to org data via Org API |
 | Risk | Low (see Risks) |
@@ -75,31 +75,44 @@ The `409` body keeps the shape of spec 0010:
 }
 ```
 
+### Records for the same parent
+
+Spec 0010 ends the current record of an `UPDATED` item on the later of its `valid_from` and the new joiner date. It leaves older records for the same parent and subsidiary as they are, so a series of corrections can leave two records that cover the same dates. Adding C under P from 2026-09-01, correcting to 2026-10-15 and then to 2026-09-15 leaves `[2026-09-01, 2026-10-15)` and `[2026-09-15, ∞)`. The read of spec 0012 would then list C twice under P between 2026-09-15 and 2026-10-15.
+
+So when an item is stored with joiner date J, whether `CREATED` or `UPDATED`, every record of C with P as its parent, in the service, that overlaps J is ended at the later of its own `valid_from` and J:
+
+- for the current record, this is spec 0010's rule for both a later and an earlier joiner date;
+- an ended record that overlaps J gets that `valid_to` too. In the example, `[2026-09-01, 2026-10-15)` becomes `[2026-09-01, 2026-09-15)`;
+- a record that ends on or before J, or covers no date, is not touched.
+
+After a `201`, no two records of C with P as their parent cover the same date. These records are ended before the new record is stored, in the same transaction and save order as spec 0010's ended rows.
+
 ### The circle check
 
 `CIRCULAR_RELATIONSHIP` is removed. With `PARENT_IS_SUBSIDIARY` and `SUBSIDIARY_IS_PARENT`, a link that would close a circle is refused for one of them first: with B under A, adding A under B is `PARENT_IS_SUBSIDIARY` (B is a subsidiary). `FindAncestorIdsAsync`, `FindCurrentParentIdAsync` and `SubsidiaryConflictReason.CircularRelationship` are deleted.
 
 ### Persistence
 
-`SubsidiaryService` reads, untracked, in one query each and only when an item would be `CREATED` or `UPDATED`:
+`SubsidiaryService` reads, untracked, in one query each:
 
-- the rows of the service whose child is one of the request's subsidiaries and that cover a date. This replaces `FindCurrentLinksAsync`: the current link of each subsidiary is the one with no `valid_to`;
-- the rows of the service whose child is P and that cover a date;
-- the rows of the service whose parent is one of the request's subsidiaries and that cover a date.
+- on every request: the rows of the service whose child is one of the request's subsidiaries and that cover a date. This replaces `FindCurrentLinksAsync`: the current link of each subsidiary, the one with no `valid_to`, decides whether an item is `CREATED`, `UPDATED` or `UNCHANGED`. The same rows give `HAS_ANOTHER_PARENT` and the records for the same parent that "Records for the same parent" ends;
+- only when an item would be `CREATED` or `UPDATED`: the rows of the service whose child is P and that cover a date;
+- only when an item would be `CREATED` or `UPDATED`: the rows of the service whose parent is one of the request's subsidiaries and that cover a date.
 
-The overlap test runs in memory for each item's J. Each look-up stays a `protected virtual` seam, as in spec 0010, so the unit tests can replace it. The existing indexes on `child_organisation_id` and `parent_organisation_id` serve the three queries. Writes, the transaction, the retry after a `ux_subsidiary_current` violation and the log entries are unchanged.
+The overlap test runs in memory for each item's J. Each look-up stays a `protected virtual` seam, as in spec 0010, so the unit tests can replace it. The existing indexes on `child_organisation_id` and `parent_organisation_id` serve the three queries.
+
+Writes change in one way: the rows ended for an item are every record of "Records for the same parent", not only the current one. A request that ends any row uses spec 0010's transaction, with the ended rows saved before the new rows. The retry after a `ux_subsidiary_current` violation and the log entries are unchanged.
 
 ### Code layout
 
 | Path | Change |
 |---|---|
-| `src/Api/Services/SubsidiaryService.cs` | The overlap test, the three rules with their precedence, the three look-ups above; the ancestor walk and `FindCurrentLinksAsync` removed; the class summary and remarks name spec 0013 |
+| `src/Api/Services/SubsidiaryService.cs` | The overlap test, the three rules with their precedence, the three look-ups above, and the ending of every overlapping record for the same parent; the ancestor walk and `FindCurrentLinksAsync` removed; the class summary and remarks name spec 0013 |
 | `src/Api/Services/AddSubsidiariesResult.cs` | `SubsidiaryConflictReason`: `HasAnotherParent`, `ParentIsSubsidiary` (`PARENT_IS_SUBSIDIARY`), `SubsidiaryIsParent` (`SUBSIDIARY_IS_PARENT`); `CircularRelationship` removed; `ParentOrganisationId` documented for the first two |
 | `src/Api/Dtos/SubsidiaryConflictResponse.cs`, `src/Api/Mapping/SubsidiaryExtensions.cs` | The documented reasons follow the enum; a null `parentOrganisationId` is still omitted |
 | `src/Api/Endpoints/Organisations/Subsidiaries/Post.cs` | The description sentence for the `409` names the three reasons |
-| `README.md` | The "API v2" paragraph on the `409` describes the three reasons and overlapping periods in place of the circle check |
 
-No changelog, entity, DTO shape, endpoint, NuGet package or v1 code changes.
+No changelog, entity, DTO shape, endpoint, NuGet package or v1 code changes. `README.md` does not change: it has no section on the v2 endpoints since `444117a`, and mentions `subsidiary` only for changelog 1.6.
 
 ### OpenAPI
 
@@ -111,10 +124,10 @@ No changelog, entity, DTO shape, endpoint, NuGet package or v1 code changes.
 
 | Project | Test |
 |---|---|
-| `Api.Tests` (`Services/SubsidiaryServiceTests.cs`) | The full set of cases of each rule, with the look-ups replaced. For each reason: a current row blocks; an ended row with `valid_to > J` blocks; one with `valid_to = J` and one with `valid_to < J` do not; a row with `valid_from = valid_to` does not. `HAS_ANOTHER_PARENT` ignores rows with P as their parent. Precedence when an item meets two or three rules. `parentOrganisationId`: from the current row, else from the overlapping row with the latest `valid_from`. An `UPDATED` item to an earlier date that overlaps is refused, and an `UNCHANGED` item is not checked. Several refused items are all listed and nothing is saved. The former circle cases of two and three organisations give `PARENT_IS_SUBSIDIARY`. The retry after a `ux_subsidiary_current` violation applies the new rules. The circle tests are replaced, not kept |
+| `Api.Tests` (`Services/SubsidiaryServiceTests.cs`) | The full set of cases of each rule, with the look-ups replaced. For each reason: a current row blocks; an ended row with `valid_to > J` blocks; one with `valid_to = J` and one with `valid_to < J` do not; a row with `valid_from = valid_to` does not. `HAS_ANOTHER_PARENT` ignores rows with P as their parent. Precedence when an item meets two or three rules. `parentOrganisationId`: from the current row, else from the overlapping row with the latest `valid_from`. An `UPDATED` item to an earlier date that overlaps is refused, and an `UNCHANGED` item is not checked. Several refused items are all listed and nothing is saved. The former circle cases of two and three organisations give `PARENT_IS_SUBSIDIARY`. The retry after a `ux_subsidiary_current` violation applies the new rules. Records for the same parent: an ended record that overlaps J is ended at J, or at its own `valid_from` when that is later; one that ends on or before J is not touched; for `CREATED` and for `UPDATED`. The stub of these tests drops its overrides of `FindCurrentLinksAsync` and `FindCurrentParentIdAsync` and replaces the new look-ups, so their set-up changes; every case of spec 0010 keeps its expectations, except the circle cases, which are replaced |
 | `Api.Tests` (`Mapping/SubsidiaryExtensionsTests.cs`, `Endpoints/Organisations/Subsidiaries/PostTests.cs`) | Each reason maps to its wire value; `parentOrganisationId` is omitted for `SUBSIDIARY_IS_PARENT`; the `409` snapshot carries the new reasons |
 | `Api.Tests` (`Endpoints/OpenApi/OpenApiTests.cs`) | v2 snapshot re-verified; v1 snapshot unchanged |
-| `Api.IntegrationTests` (`Scenarios/AddSubsidiariesExistingLinkTests.cs`, or a new `Scenarios/SubsidiaryHierarchyTests.cs` on `AddSubsidiariesTestBase`) | Against Postgres, one case each: B under A, then C under B: `409` `PARENT_IS_SUBSIDIARY` naming A, no row added. B under A, then A under X: `409` `SUBSIDIARY_IS_PARENT`, no row added. B under A ended on 2026-03-01, then B under X from 2026-02-01: `409` `HAS_ANOTHER_PARENT` naming A; from 2026-03-01: `201`. B under A ended on 2026-03-01, then C under B from 2026-03-01: `201`. The former circle cases give `409` `PARENT_IS_SUBSIDIARY`. The other tests of spec 0010 pass, including the concurrency tests, with only the circle cases changed |
+| `Api.IntegrationTests` (`Scenarios/AddSubsidiariesExistingLinkTests.cs`, or a new `Scenarios/SubsidiaryHierarchyTests.cs` on `AddSubsidiariesTestBase`) | Against Postgres, one case each: B under A, then C under B: `409` `PARENT_IS_SUBSIDIARY` naming A, no row added. B under A, then A under X: `409` `SUBSIDIARY_IS_PARENT`, no row added. B under A ended on 2026-03-01, then B under X from 2026-02-01: `409` `HAS_ANOTHER_PARENT` naming A; from 2026-03-01: `201`. B under A ended on 2026-03-01, then C under B from 2026-03-01: `201`. The former circle cases give `409` `PARENT_IS_SUBSIDIARY`. C added under P from 2026-09-01, then sent with 2026-10-15, then with 2026-09-15: `201` each time, and C's records with P are `[2026-09-01, 2026-09-15)`, `[2026-10-15, 2026-10-15)` and `[2026-09-15, ∞)`, so no two cover the same date. The other tests of spec 0010 pass, including the concurrency tests, with only the circle cases changed |
 | `Api.V1.Tests` | No test or snapshot changes; every test passes as it is |
 
 ### Work breakdown
@@ -123,19 +136,20 @@ One pull request: the three rules share one overlap test and the same look-ups, 
 
 | Slice | Work | Criteria | Size | Verified by |
 |---|---|---|---|---|
-| 1 | "Periods and overlap", "The rules", "The circle check" and "Persistence": the overlap test, the three rules with their precedence and `parentOrganisationId`, the three look-ups, the enum, mapping and description changes, the two snapshots and the README paragraph. Removes the ancestor walk, `FindCurrentLinksAsync` and `CircularRelationship` | 1 to 9 | `near the guide` | Every rule's full set of cases in `Api.Tests` (`SubsidiaryServiceTests`); the wiring through the `409` body in `Api.Tests` (`PostTests`, `SubsidiaryExtensionsTests`); one case per reason and the boundary on J against Postgres in `Api.IntegrationTests`; `Api.V1.Tests` unchanged; the full gate |
+| 1 | "Periods and overlap", "The rules", "Records for the same parent", "The circle check" and "Persistence": the overlap test, the three rules with their precedence and `parentOrganisationId`, the three look-ups, the ending of overlapping records for the same parent, the enum, mapping and description changes, and the two snapshots. Removes the ancestor walk, `FindCurrentLinksAsync` and `CircularRelationship` | 1 to 10 | `near the guide` | Every rule's full set of cases in `Api.Tests` (`SubsidiaryServiceTests`); the wiring through the `409` body in `Api.Tests` (`PostTests`, `SubsidiaryExtensionsTests`); one case per reason and the boundary on J against Postgres in `Api.IntegrationTests`; `Api.V1.Tests` unchanged; the full gate |
 
 ## Acceptance Criteria
 
-- [ ] 1. Adding a subsidiary C to parent P with joiner date J returns `409` with `reason` `PARENT_IS_SUBSIDIARY` and `parentOrganisationId` P's parent when P has a row as a subsidiary in the service that overlaps J (current, or ended with `valid_to` after J), and stores or changes nothing.
-- [ ] 2. Adding C to P with joiner date J returns `409` with `reason` `SUBSIDIARY_IS_PARENT` and no `parentOrganisationId` when C has a row as a parent in the service that overlaps J, and stores or changes nothing.
-- [ ] 3. Adding C to P with joiner date J returns `409` with `reason` `HAS_ANOTHER_PARENT` and that row's parent when C has a row with another parent in the service that overlaps J, current or ended with `valid_to` after J, and stores or changes nothing.
-- [ ] 4. A row whose `valid_to` is on or before J, and a row whose `valid_from` equals its `valid_to`, never blocks: the request returns `201` when no other rule applies.
+- [ ] 1. Adding a subsidiary C to parent P with joiner date J returns `409` with `reason` `PARENT_IS_SUBSIDIARY` and `parentOrganisationId` P's parent when P has a row as a subsidiary in the service that overlaps J (current, or ended with `valid_to` after J), and stores or changes nothing (Jira Scenario 10).
+- [ ] 2. Adding C to P with joiner date J returns `409` with `reason` `SUBSIDIARY_IS_PARENT` and no `parentOrganisationId` when C has a row as a parent in the service that overlaps J, and stores or changes nothing (Jira Scenario 11).
+- [ ] 3. Adding C to P with joiner date J returns `409` with `reason` `HAS_ANOTHER_PARENT` and that row's parent when C has a row with another parent in the service that overlaps J, current or ended with `valid_to` after J, and stores or changes nothing (Jira Scenario 9).
+- [ ] 4. A row whose `valid_to` is on or before J, and a row whose `valid_from` equals its `valid_to`, never blocks: the request returns `201` when no other rule applies (Jira Scenario 12).
 - [ ] 5. An item already linked to P with another joiner date (`UPDATED`) is checked against the new date and refused when it overlaps; an item already linked to P with the same joiner date (`UNCHANGED`) is not checked.
 - [ ] 6. Each refused item gets one reason, in the order `HAS_ANOTHER_PARENT`, `PARENT_IS_SUBSIDIARY`, `SUBSIDIARY_IS_PARENT`; every refused item is listed in request order; when several rows give a reason, `parentOrganisationId` comes from the current row, else from the overlapping row with the latest `valid_from`.
-- [ ] 7. `CIRCULAR_RELATIONSHIP` is no longer returned or documented: with B under A, adding A under B returns `409` `PARENT_IS_SUBSIDIARY`, as does closing a circle of three; the `reason` in `/openapi/v2.json` lists `HAS_ANOTHER_PARENT`, `PARENT_IS_SUBSIDIARY` and `SUBSIDIARY_IS_PARENT` only.
-- [ ] 8. Every other behaviour of spec 0010 is unchanged: its tests pass with only the circle cases replaced, including the concurrent requests of its criterion 10.
+- [ ] 7. `CIRCULAR_RELATIONSHIP` is no longer returned or documented: with B under A, adding A under B returns `409` `PARENT_IS_SUBSIDIARY`, as does closing a circle of three; the `reason` in `/openapi/v2.json` lists `HAS_ANOTHER_PARENT`, `PARENT_IS_SUBSIDIARY` and `SUBSIDIARY_IS_PARENT` only (Jira Scenario 10).
+- [ ] 8. Every other behaviour of spec 0010 is unchanged: its test cases keep their expectations, with only the circle cases replaced, including the concurrent requests of its criterion 10; the set-up of `SubsidiaryServiceTests` changes with the look-ups.
 - [ ] 9. No changelog is added and no published one changes; `/openapi/v1.json` is unchanged; `Api.V1.Tests` passes with no test or snapshot changed; no NuGet package is added; the full gate passes.
+- [ ] 10. When an item is stored with joiner date J, every record of that subsidiary with the same parent in the service that overlaps J is ended at the later of its `valid_from` and J, so no two of its records with that parent cover the same date: adding from 2026-09-01, then 2026-10-15, then 2026-09-15 leaves `[2026-09-01, 2026-09-15)`, `[2026-10-15, 2026-10-15)` and `[2026-09-15, ∞)`.
 
 ## Out of Scope
 
@@ -159,6 +173,7 @@ One pull request: the three rules share one overlap test and the same look-ups, 
 | Precedence | One reason per item, `HAS_ANOTHER_PARENT` first as in spec 0010, then `PARENT_IS_SUBSIDIARY`, then `SUBSIDIARY_IS_PARENT` (author, 7 December 2026), so the body keeps one entry per refused item |
 | Reported parent | When several rows give `HAS_ANOTHER_PARENT` or `PARENT_IS_SUBSIDIARY`, the current row's parent is given, otherwise the parent of the overlapping row with the latest `valid_from`: the link a caller most likely has to end first |
 | `UPDATED` items | Checked against the new joiner date: an earlier date can reach back into a period where the organisation had the other role (author, 7 December 2026). `UNCHANGED` items write nothing and are not checked |
+| Records for the same parent | When an item is stored with joiner date J, every record of it with the same parent that overlaps J is ended at the later of its `valid_from` and J (review of #312, 8 December 2026, accepted by the author that day). Spec 0010 ended only the current record, so a later and then an earlier correction left two records that cover the same dates, and the read of spec 0012 would list the subsidiary twice. For the current record the rule is spec 0010's. It changes the `valid_to` of a record that is already ended, which spec 0010, Risks, said never happens ("No record is overwritten"): only the end of a record is moved, never its `valid_from`, and only to a date it already covered. No Jira scenario covers it; criterion 10 does |
 | Existing data | Rows stored under spec 0010 that break the rule are left as they are (author, 7 December 2026): only test environments hold links |
 | Snapshots | `OpenApiTests.OpenApiV2_VerifyAsExpected` and `PostTests.WhenSubsidiaryConflicts_ShouldBeConflict` change on purpose because the reasons change; each is re-verified after its diff is read. No v1 snapshot changes |
 | Jira wording | MAV-18 was updated on 7 December 2026: a business rule that a subsidiary cannot be a parent, and a parent cannot be a subsidiary, in overlapping periods for the same service; Scenario 9 reworded for overlapping periods (criterion 3); Scenario 10, "Circular relationship", replaced by "Organisation is a subsidiary in an overlapping period" (criteria 1 and 7); new Scenario 11, "Subsidiary is a parent in an overlapping period" (criterion 2); new Scenario 12, "Periods that do not overlap" (criterion 4) |
