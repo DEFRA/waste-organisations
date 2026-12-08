@@ -1205,6 +1205,26 @@ public class SubsidiaryServiceTests
         sql.Should().MatchRegex(@"\.service = @\w+");
     }
 
+    [Fact]
+    public void SubsidiaryLinks_ShouldReadOnlyRowsOfTheGivenChildren()
+    {
+        var sql = Subject.SubsidiaryLinksSql(Service, [Guid.CreateVersion7()]);
+
+        sql.Should().MatchRegex(@"\.child_organisation_id = ANY \(@\w+\)");
+        sql.Should().NotMatchRegex(@"\.parent_organisation_id = ANY");
+        sql.Should().Contain("valid_to IS NULL");
+    }
+
+    [Fact]
+    public void SubsidiaryAsParentLinks_ShouldReadOnlyRowsOfTheGivenParents()
+    {
+        var sql = Subject.SubsidiaryAsParentLinksSql(Service, [Guid.CreateVersion7()]);
+
+        sql.Should().MatchRegex(@"\.parent_organisation_id = ANY \(@\w+\)");
+        sql.Should().NotMatchRegex(@"\.child_organisation_id = ANY");
+        sql.Should().Contain("valid_to IS NULL");
+    }
+
     private static void ShouldBeNewLink(Subsidiary link, SubsidiaryToAdd subsidiary)
     {
         link.Id.Version.Should().Be(7);
@@ -1342,6 +1362,12 @@ public class SubsidiaryServiceTests
         public int OrganisationLookupCount { get; private set; }
 
         public string LinksThatCoverADateSql(string service) => LinksThatCoverADate(service).ToQueryString();
+
+        public string SubsidiaryLinksSql(string service, IReadOnlyCollection<Guid> childIds) =>
+            SubsidiaryLinks(service, childIds).ToQueryString();
+
+        public string SubsidiaryAsParentLinksSql(string service, IReadOnlyCollection<Guid> parentIds) =>
+            SubsidiaryAsParentLinks(service, parentIds).ToQueryString();
 
         protected override Task<bool> OrganisationExistsAsync(Guid id, CancellationToken cancellationToken)
         {
