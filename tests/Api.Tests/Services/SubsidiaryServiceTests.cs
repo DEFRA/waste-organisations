@@ -800,7 +800,9 @@ public class SubsidiaryServiceTests
         sql.Should().MatchRegex(@"\.parent_organisation_id = @\w+");
         sql.Should().MatchRegex(@"\.service = @\w+");
         sql.Should().MatchRegex(@"ORDER BY \w+\.id");
-        // The collection include orders the SQL by id on its own, so only the query proves the order
+        // The collection include orders the SQL by id on its own, so only the query proves the order.
+        // This checks the query's shape, not its result: a harmless rewrite of the query, such as
+        // moving the OrderBy or renaming its lambda parameter, fails it, and is expected to update it
         Subject.SubsidiariesOfExpression(ParentId, Service).Should().MatchRegex(@"\.OrderBy\((\w+) => \1\.Id\)");
     }
 
