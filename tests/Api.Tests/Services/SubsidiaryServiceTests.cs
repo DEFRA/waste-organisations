@@ -340,6 +340,103 @@ public class SubsidiaryServiceTests
         Subject.SavesInTransaction.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AddAsync_WhenAnEndedRecordOfThisParentOverlaps_ShouldEndItOnTheJoinerDate(
+        bool theItemHasACurrentLink
+    )
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var childId = subsidiaries[0].OrganisationId;
+        var currentLinkFrom = FirstJoinerDate.AddDays(20);
+        var endedRecord = EndedLink(childId, ParentId, FirstJoinerDate.AddDays(-60), currentLinkFrom);
+        List<Subsidiary> storedLinks = [endedRecord];
+        if (theItemHasACurrentLink)
+            storedLinks.Add(StoredLink(new(childId, currentLinkFrom), ParentId));
+        Subject.SubsidiaryLinkLookups.Enqueue(storedLinks);
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiariesAdded>()
+            .Which.Subsidiaries.Should()
+            .ContainSingle()
+            .Which.Status.Should()
+            .Be(theItemHasACurrentLink ? SubsidiaryStatus.Updated : SubsidiaryStatus.Created);
+        Context.Saves[0].Should().OnlyContain(entry => entry.State == EntityState.Modified);
+        Context.Saves[0].Select(entry => entry.Link).Should().Equal(storedLinks, ReferenceEquals);
+        endedRecord.ValidTo.Should().Be(FirstJoinerDate);
+        endedRecord.ValidFrom.Should().Be(FirstJoinerDate.AddDays(-60));
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenAnEndedRecordOfThisParentOverlaps_ShouldEndItOnItsOwnValidFromWhenThatIsLater()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var validFrom = FirstJoinerDate.AddDays(10);
+        var endedRecord = EndedLink(subsidiaries[0].OrganisationId, ParentId, validFrom, FirstJoinerDate.AddDays(30));
+        Subject.SubsidiaryLinkLookups.Enqueue([endedRecord]);
+
+        await AddAsync(subsidiaries);
+
+        Context.Saves[0].Should().Equal((endedRecord, EntityState.Modified));
+        endedRecord.ValidTo.Should().Be(validFrom);
+        endedRecord.ValidFrom.Should().Be(validFrom);
+    }
+
+    [Theory]
+    [InlineData(-60, 0)]
+    [InlineData(-60, -1)]
+    [InlineData(10, 10)]
+    public async Task AddAsync_WhenAnEndedRecordOfThisParentDoesNotOverlap_ShouldNotTouchIt(
+        int validFromDaysAfterJoinerDate,
+        int validToDaysAfterJoinerDate
+    )
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var validTo = FirstJoinerDate.AddDays(validToDaysAfterJoinerDate);
+        var endedRecord = EndedLink(
+            subsidiaries[0].OrganisationId,
+            ParentId,
+            FirstJoinerDate.AddDays(validFromDaysAfterJoinerDate),
+            validTo
+        );
+        Subject.SubsidiaryLinkLookups.Enqueue([endedRecord]);
+
+        var result = await AddAsync(subsidiaries);
+
+        var added = result.Should().BeOfType<SubsidiariesAdded>().Which.Subsidiaries.Should().ContainSingle().Subject;
+        added.Status.Should().Be(SubsidiaryStatus.Created);
+        Changes(Context.Saves.Should().ContainSingle().Subject).Should().Equal((added.Link, EntityState.Added));
+        endedRecord.ValidTo.Should().Be(validTo);
+        Subject.TransactionCalls.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenACreatedItemEndsARecord_ShouldSaveEndedThenNewInOneTransaction()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var endedRecord = EndedLink(
+            subsidiaries[0].OrganisationId,
+            ParentId,
+            FirstJoinerDate.AddDays(-60),
+            FirstJoinerDate.AddDays(30)
+        );
+        Subject.SubsidiaryLinkLookups.Enqueue([endedRecord]);
+
+        var result = await AddAsync(subsidiaries);
+
+        var added = result.Should().BeOfType<SubsidiariesAdded>().Which.Subsidiaries.Should().ContainSingle().Subject;
+        added.Status.Should().Be(SubsidiaryStatus.Created);
+        Context.Saves.Should().HaveCount(2);
+        Context.Saves[0].Should().Equal((endedRecord, EntityState.Modified));
+        Changes(Context.Saves[1]).Should().Equal((added.Link, EntityState.Added));
+        Subject.TransactionCalls.Should().Be(1);
+        Subject.SavesInTransaction.Should().Be(2);
+    }
+
     [Fact]
     public async Task AddAsync_WhenConflictsAreSentWithNewUnchangedAndUpdatedItems_ShouldGiveEveryConflictAndSaveNothing()
     {
