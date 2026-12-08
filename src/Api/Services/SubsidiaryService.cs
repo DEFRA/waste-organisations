@@ -1,4 +1,5 @@
 using Defra.WasteOrganisations.Api.Data;
+using Defra.WasteOrganisations.Api.Data.Postgres;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Extensions;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,8 @@ namespace Defra.WasteOrganisations.Api.Services;
 /// another parent is a conflict, as is an item with no current link that is an ancestor of the
 /// parent, and any conflict stores nothing. An item whose current link already has this parent and
 /// joiner date is kept unchanged; one whose current link has this parent and another joiner date
-/// ends that link and gets a new one; every other item gets a new link.
+/// ends that link and gets a new one; every other item gets a new link. It also reads the
+/// organisations linked to a parent as subsidiaries in a service (spec 0012, Persistence).
 /// </summary>
 /// <remarks>
 /// A request that ends a link saves the ended links and then the new links in one transaction,
@@ -51,6 +53,18 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         }
 
         return await EvaluateAsync(organisationId, service, subsidiaries, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Organisation>?> GetAsync(
+        Guid organisationId,
+        string service,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!await OrganisationExistsAsync(organisationId, cancellationToken))
+            return null;
+
+        return await FindSubsidiariesAsync(organisationId, service, cancellationToken);
     }
 
     private async Task<AddSubsidiariesResult> EvaluateAsync(
@@ -264,6 +278,31 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
             .Where(link => link.ChildOrganisationId == childId)
             .Select(link => (Guid?)link.ParentOrganisationId)
             .FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>
+    /// The organisations that have a link with the parent in the service, untracked, each once
+    /// however many links it has, in ascending order of id, with their organisation type and
+    /// current addresses.
+    /// </summary>
+    protected IQueryable<Organisation> SubsidiariesOf(Guid parentId, string service) =>
+        context
+            .Organisations.AsNoTracking()
+            .Where(organisation =>
+                context.Subsidiaries.Any(link =>
+                    link.ParentOrganisationId == parentId
+                    && link.Service == service
+                    && link.ChildOrganisationId == organisation.Id
+                )
+            )
+            .OrderBy(organisation => organisation.Id)
+            .WithTypeAndCurrentAddresses();
+
+    /// <summary>The subsidiaries of the parent in the service, in one query.</summary>
+    protected virtual Task<List<Organisation>> FindSubsidiariesAsync(
+        Guid parentId,
+        string service,
+        CancellationToken cancellationToken
+    ) => SubsidiariesOf(parentId, service).ToListAsync(cancellationToken);
 
     /// <summary>Whether an organisation has the given id, read untracked.</summary>
     protected virtual Task<bool> OrganisationExistsAsync(Guid id, CancellationToken cancellationToken) =>
