@@ -760,6 +760,50 @@ public class SubsidiaryServiceTests
         sql.Should().MatchRegex(@"\.service = @\w+");
     }
 
+    [Fact]
+    public async Task GetAsync_WhenTheParentIsMissing_ShouldGiveNullAndReadNoSubsidiaries()
+    {
+        Subject.ParentExists = false;
+        Subject.SubsidiaryOrganisations.Add(StoredOrganisation());
+
+        var result = await GetAsync();
+
+        result.Should().BeNull();
+        Subject.SubsidiaryLookups.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetAsync_WhenTheParentIsStored_ShouldGiveTheSubsidiariesOfTheParentAndService()
+    {
+        Subject.SubsidiaryOrganisations.AddRange([StoredOrganisation(), StoredOrganisation()]);
+
+        var result = await GetAsync();
+
+        result.Should().Equal(Subject.SubsidiaryOrganisations);
+        Subject.SubsidiaryLookups.Should().Equal((ParentId, Service));
+    }
+
+    [Fact]
+    public async Task GetAsync_WithNoSubsidiaries_ShouldGiveAnEmptyList()
+    {
+        var result = await GetAsync();
+
+        result.Should().NotBeNull().And.BeEmpty();
+        Subject.SubsidiaryLookups.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void SubsidiariesOf_ShouldReadTheParentAndServiceInIdOrder()
+    {
+        var sql = Subject.SubsidiariesOfSql(ParentId, Service);
+
+        sql.Should().MatchRegex(@"\.parent_organisation_id = @\w+");
+        sql.Should().MatchRegex(@"\.service = @\w+");
+        sql.Should().MatchRegex(@"ORDER BY \w+\.id");
+        // The collection include orders the SQL by id on its own, so only the query proves the order
+        Subject.SubsidiariesOfExpression(ParentId, Service).Should().MatchRegex(@"\.OrderBy\((\w+) => \1\.Id\)");
+    }
+
     private static void ShouldBeNewLink(Subsidiary link, SubsidiaryToAdd subsidiary)
     {
         link.Id.Version.Should().Be(7);
@@ -778,6 +822,12 @@ public class SubsidiaryServiceTests
 
     private Task<AddSubsidiariesResult> AddAsync(IReadOnlyList<SubsidiaryToAdd> subsidiaries) =>
         Subject.AddAsync(ParentId, Service, subsidiaries, TestContext.Current.CancellationToken);
+
+    private Task<IReadOnlyList<Organisation>?> GetAsync() =>
+        Subject.GetAsync(ParentId, Service, TestContext.Current.CancellationToken);
+
+    private static Organisation StoredOrganisation() =>
+        new() { Id = Guid.CreateVersion7(), RegulatorNation = "GB-ENG" };
 
     /// <summary>One request item per joiner date, each for an organisation the look-up finds.</summary>
     private List<SubsidiaryToAdd> StoredSubsidiaries(params DateOnly[] joinerDates)
@@ -882,10 +932,22 @@ public class SubsidiaryServiceTests
         /// <summary>The number of current-link look-ups.</summary>
         public int CurrentLinkLookupCount { get; private set; }
 
+        /// <summary>The organisations the subsidiaries look-up gives.</summary>
+        public List<Organisation> SubsidiaryOrganisations { get; } = [];
+
+        /// <summary>The parent id and service of each subsidiaries look-up, in call order.</summary>
+        public List<(Guid ParentId, string Service)> SubsidiaryLookups { get; } = [];
+
         /// <summary>The number of parent and subsidiary organisation look-ups.</summary>
         public int OrganisationLookupCount { get; private set; }
 
         public string CurrentLinksSql(string service) => CurrentLinks(service).ToQueryString();
+
+        public string SubsidiariesOfSql(Guid parentId, string service) =>
+            SubsidiariesOf(parentId, service).ToQueryString();
+
+        public string SubsidiariesOfExpression(Guid parentId, string service) =>
+            SubsidiariesOf(parentId, service).Expression.ToString();
 
         protected override Task<bool> OrganisationExistsAsync(Guid id, CancellationToken cancellationToken)
         {
@@ -914,6 +976,17 @@ public class SubsidiaryServiceTests
             CurrentLinkLookupCount++;
 
             return Task.FromResult(CurrentLinkLookups.TryDequeue(out var links) ? links : []);
+        }
+
+        protected override Task<List<Organisation>> FindSubsidiariesAsync(
+            Guid parentId,
+            string service,
+            CancellationToken cancellationToken
+        )
+        {
+            SubsidiaryLookups.Add((parentId, service));
+
+            return Task.FromResult(SubsidiaryOrganisations.ToList());
         }
 
         // The fake context has no database to open a transaction on
