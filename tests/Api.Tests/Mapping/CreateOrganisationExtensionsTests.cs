@@ -1,10 +1,9 @@
 using System.Text.Json;
 using AwesomeAssertions;
-using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Mapping;
+using static Defra.WasteOrganisations.Api.Tests.Mapping.StoredOrganisations;
 using Address = Defra.WasteOrganisations.Api.Data.Postgres.Entities.Address;
-using Organisation = Defra.WasteOrganisations.Api.Data.Postgres.Entities.Organisation;
 
 namespace Defra.WasteOrganisations.Api.Tests.Mapping;
 
@@ -387,41 +386,4 @@ public class CreateOrganisationExtensionsTests
             Postcode = "AB1 2CD",
             CountryIso = "GB",
         };
-
-    private static Address StoredAddress(string addressLine1) =>
-        new()
-        {
-            Id = Guid.CreateVersion7(),
-            AddressLine1 = addressLine1,
-            TownOrCity = "Testville",
-            Postcode = "AB1 2CD",
-            CountryIso = "GB",
-        };
-
-    private static Organisation StoredOrganisation(params (Address Address, string UsageType)[] links)
-    {
-        var organisation = new Organisation
-        {
-            Id = Guid.CreateVersion7(),
-            Name = "Acme Waste Ltd",
-            CompaniesHouseNumber = "12345678",
-            RegulatorNation = "GB-ENG",
-            OrganisationTypeId = OrganisationTypeId,
-            OrganisationType = new OrganisationType { Id = OrganisationTypeId, Code = "LTD" },
-        };
-
-        foreach (var (address, usageType) in links)
-            organisation.Addresses.Add(
-                new OrganisationAddress
-                {
-                    Id = Guid.CreateVersion7(),
-                    Organisation = organisation,
-                    Address = address,
-                    AddressId = address.Id,
-                    UsageType = new AddressUsageType { Id = Guid.NewGuid(), Name = usageType },
-                }
-            );
-
-        return organisation;
-    }
 }
