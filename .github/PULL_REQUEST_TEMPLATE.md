@@ -6,7 +6,7 @@
 
 Jira: <!-- the ticket id, or "none" with the reason when the work has no Jira story -->
 Spec: <!-- specs/NNNN-<ticket-id>-slug.md -->
-Size: <!-- N non-generated changed lines (added plus removed, without `*.verified.*` snapshots and lock files), against the guide of about 800. See "Keep the PR small" in the AI toolkit's rules/shared/git-workflow.md for the command -->
+Size: <!-- N non-generated changed lines (added plus removed, without `*.verified.*` snapshots and lock files), against the guide of about 800. See "Keep the PR small" in the AI toolkit's rules/shared/git-workflow.md for the command; or: over the guide, accepted in the spec: <reason> -->
 
 ## What changed
 
@@ -39,7 +39,7 @@ Size: <!-- N non-generated changed lines (added plus removed, without `*.verifie
 
 ## Checklist
 
-- [ ] Within the size guide of about 800 non-generated changed lines; a larger change is split by spec slice before review
+- [ ] Size counted and given on the `Size:` line above (about 800 non-generated changed lines is a guide, not a limit)
 - [ ] Full gate run locally: CSharpier, build, Api.Tests, then Api.IntegrationTests and Api.V1.Tests against Docker Compose
 - [ ] Tests added or updated; coverage not decreased
 - [ ] No PII or secrets in code, logs or test data
