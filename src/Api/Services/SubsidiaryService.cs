@@ -318,15 +318,19 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
     protected IQueryable<Subsidiary> SubsidiaryAsParentLinks(string service, IReadOnlyCollection<Guid> parentIds) =>
         LinksThatCoverADate(service).Where(link => parentIds.Contains(link.ParentOrganisationId));
 
-    /// <summary>The links in the service whose child is the given organisation and that cover a date.</summary>
+    /// <summary>Reads <see cref="ParentAsChildLinks"/> in one query.</summary>
     protected virtual Task<List<Subsidiary>> FindParentAsChildLinksAsync(
         string service,
         Guid organisationId,
         CancellationToken cancellationToken
-    ) =>
-        LinksThatCoverADate(service)
-            .Where(link => link.ChildOrganisationId == organisationId)
-            .ToListAsync(cancellationToken);
+    ) => ParentAsChildLinks(service, organisationId).ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// The links in the service whose child is the given organisation and that cover a date, read
+    /// untracked.
+    /// </summary>
+    protected IQueryable<Subsidiary> ParentAsChildLinks(string service, Guid organisationId) =>
+        LinksThatCoverADate(service).Where(link => link.ChildOrganisationId == organisationId);
 
     /// <summary>Whether an organisation has the given id, read untracked.</summary>
     protected virtual Task<bool> OrganisationExistsAsync(Guid id, CancellationToken cancellationToken) =>

@@ -1225,6 +1225,16 @@ public class SubsidiaryServiceTests
         sql.Should().Contain("valid_to IS NULL");
     }
 
+    [Fact]
+    public void ParentAsChildLinks_ShouldReadOnlyRowsWhoseChildIsTheParent()
+    {
+        var sql = Subject.ParentAsChildLinksSql(Service, ParentId);
+
+        sql.Should().MatchRegex(@"\.child_organisation_id = @\w+");
+        sql.Should().NotContain("parent_organisation_id =");
+        sql.Should().Contain("valid_to IS NULL");
+    }
+
     private static void ShouldBeNewLink(Subsidiary link, SubsidiaryToAdd subsidiary)
     {
         link.Id.Version.Should().Be(7);
@@ -1368,6 +1378,9 @@ public class SubsidiaryServiceTests
 
         public string SubsidiaryAsParentLinksSql(string service, IReadOnlyCollection<Guid> parentIds) =>
             SubsidiaryAsParentLinks(service, parentIds).ToQueryString();
+
+        public string ParentAsChildLinksSql(string service, Guid organisationId) =>
+            ParentAsChildLinks(service, organisationId).ToQueryString();
 
         protected override Task<bool> OrganisationExistsAsync(Guid id, CancellationToken cancellationToken)
         {
