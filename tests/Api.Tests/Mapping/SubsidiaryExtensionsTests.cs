@@ -4,6 +4,8 @@ using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Mapping;
 using Defra.WasteOrganisations.Api.Services;
+using Address = Defra.WasteOrganisations.Api.Data.Postgres.Entities.Address;
+using Organisation = Defra.WasteOrganisations.Api.Data.Postgres.Entities.Organisation;
 
 namespace Defra.WasteOrganisations.Api.Tests.Mapping;
 
@@ -12,6 +14,7 @@ public class SubsidiaryExtensionsTests
     private static readonly Guid FirstId = Guid.Parse("0199c0f6-1f7a-7c8e-9f3a-5b2d8c4e7a10");
     private static readonly Guid SecondId = Guid.Parse("0199c0f6-2a3b-7d4e-8f5a-6c7d8e9f0a1b");
     private static readonly Guid ThirdId = Guid.Parse("0199c0f6-3b4c-7e5f-9a6b-7d8e9f0a1b2c");
+    private static readonly Guid OrganisationTypeId = Guid.NewGuid();
 
     [Fact]
     public void ToSubsidiariesToAdd_ShouldKeepRequestOrder()
@@ -197,6 +200,49 @@ public class SubsidiaryExtensionsTests
         item.GetProperty("reason").GetString().Should().Be("HAS_ANOTHER_PARENT");
     }
 
+    [Fact]
+    public void ToSubsidiariesResponse_ShouldKeepTheOrderGiven()
+    {
+        var second = StoredOrganisation((StoredAddress("12 Harbour Road"), "REGISTERED"));
+        var first = StoredOrganisation((StoredAddress("12A High Street"), "REGISTERED"));
+        second.Id = SecondId;
+        first.Id = FirstId;
+
+        var response = new[] { second, first }.ToSubsidiariesResponse();
+
+        response.Subsidiaries.Select(item => item.Id).Should().Equal(SecondId, FirstId);
+    }
+
+    [Fact]
+    public void ToSubsidiariesResponse_WithNoOrganisations_ShouldGiveAnEmptyArray()
+    {
+        var response = Array.Empty<Organisation>().ToSubsidiariesResponse();
+
+        response.Subsidiaries.Should().NotBeNull().And.BeEmpty();
+    }
+
+    [Fact]
+    public void ToSubsidiariesResponse_ShouldGiveTheDetailsItemOfEachOrganisation()
+    {
+        var shared = StoredAddress("12A High Street");
+        var withTwoAddresses = StoredOrganisation(
+            (shared, "REGISTERED"),
+            (StoredAddress("12 Harbour Road"), "CORRESPONDENCE"),
+            (shared, "PRINCIPAL")
+        );
+        withTwoAddresses.TradingName = "Acme";
+        var withNoAddress = StoredOrganisation();
+        withNoAddress.Name = "Other Waste Ltd";
+        withNoAddress.ValidTo = new DateTime(2026, 7, 2, 10, 15, 30, DateTimeKind.Utc);
+        var organisations = new[] { withTwoAddresses, withNoAddress };
+
+        var response = organisations.ToSubsidiariesResponse();
+
+        response.Subsidiaries.Should().HaveCount(2);
+        response.Subsidiaries[0].Should().BeEquivalentTo(withTwoAddresses.ToDetailsItem());
+        response.Subsidiaries[1].Should().BeEquivalentTo(withNoAddress.ToDetailsItem());
+    }
+
     private static AddSubsidiariesRequest Request(params (string OrganisationId, string JoinerDate)[] items) =>
         new()
         {
@@ -218,4 +264,41 @@ public class SubsidiaryExtensionsTests
             Service = "rpd",
             ValidFrom = validFrom,
         };
+
+    private static Address StoredAddress(string addressLine1) =>
+        new()
+        {
+            Id = Guid.CreateVersion7(),
+            AddressLine1 = addressLine1,
+            TownOrCity = "Testville",
+            Postcode = "AB1 2CD",
+            CountryIso = "GB",
+        };
+
+    private static Organisation StoredOrganisation(params (Address Address, string UsageType)[] links)
+    {
+        var organisation = new Organisation
+        {
+            Id = Guid.CreateVersion7(),
+            Name = "Acme Waste Ltd",
+            CompaniesHouseNumber = "12345678",
+            RegulatorNation = "GB-ENG",
+            OrganisationTypeId = OrganisationTypeId,
+            OrganisationType = new OrganisationType { Id = OrganisationTypeId, Code = "LTD" },
+        };
+
+        foreach (var (address, usageType) in links)
+            organisation.Addresses.Add(
+                new OrganisationAddress
+                {
+                    Id = Guid.CreateVersion7(),
+                    Organisation = organisation,
+                    Address = address,
+                    AddressId = address.Id,
+                    UsageType = new AddressUsageType { Id = Guid.NewGuid(), Name = usageType },
+                }
+            );
+
+        return organisation;
+    }
 }
