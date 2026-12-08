@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Data.Postgres;
@@ -16,6 +17,7 @@ public class GetSubsidiariesTests : AddSubsidiariesTestBase
 {
     private const string FirstJoinerDate = "2026-09-01";
     private const string LaterJoinerDate = "2026-10-15";
+    private const string AcceptV3 = "application/vnd.defra.waste-organisations+json; version=3";
 
     [Fact]
     public async Task ParentWithTwoSubsidiaries_ShouldListBothInIdOrder()
@@ -92,11 +94,99 @@ public class GetSubsidiariesTests : AddSubsidiariesTestBase
         content.Should().Be("""{"subsidiaries":[]}""");
     }
 
-    private static Task<HttpResponseMessage> GetSubsidiariesAsync(Guid parentId) =>
+    [Fact]
+    public async Task UnknownParent_ShouldBeNotFoundWithEmptyBody()
+    {
+        var response = await GetSubsidiariesAsync(Guid.CreateVersion7());
+
+        await ShouldBeEmptyAsync(response, HttpStatusCode.NotFound);
+    }
+
+    // The wasteService constraint matches no endpoint, so routing answers before the service is called
+    [Fact]
+    public async Task ServiceNotKnown_ShouldBeNotFoundWithEmptyBody()
+    {
+        var parentId = await CreateParentWithSubsidiaryAsync();
+
+        var response = await GetSubsidiariesAsync(parentId, "dwt");
+
+        await ShouldBeEmptyAsync(response, HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task NoCredentials_ShouldBeUnauthorizedWithEmptyBody()
+    {
+        var parentId = await CreateParentWithSubsidiaryAsync();
+        using var client = CreateClient(null);
+
+        var response = await GetSubsidiariesAsync(parentId, client: client);
+
+        await ShouldBeEmptyAsync(response, HttpStatusCode.Unauthorized);
+    }
+
+    // See compose.yml: an OAuth client with the write scope only
+    [Fact]
+    public async Task WriteOnlyClient_ShouldBeForbiddenWithEmptyBody()
+    {
+        var parentId = await CreateParentWithSubsidiaryAsync();
+        using var client = CreateClient("WriteOnlyOAuth");
+
+        var response = await GetSubsidiariesAsync(parentId, client: client);
+
+        await ShouldBeEmptyAsync(response, HttpStatusCode.Forbidden);
+    }
+
+    // v1 has no endpoint on this path, so routing finds none
+    [Fact]
+    public async Task Version2NotRequested_ShouldBeNotFoundWithEmptyBody()
+    {
+        var parentId = await CreateParentWithSubsidiaryAsync();
+
+        var response = await GetSubsidiariesAsync(parentId, accept: null);
+
+        await ShouldBeEmptyAsync(response, HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Version3Requested_ShouldBeNotAcceptable()
+    {
+        var parentId = await CreateParentWithSubsidiaryAsync();
+
+        var response = await GetSubsidiariesAsync(parentId, accept: AcceptV3);
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotAcceptable, content);
+        JsonNode.Parse(content)!["detail"]!.GetValue<string>().Should().Be("Unsupported API version");
+    }
+
+    private static Task<HttpResponseMessage> GetSubsidiariesAsync(
+        Guid parentId,
+        string service = WasteServiceCodes.Rpd,
+        string? accept = AcceptV2,
+        HttpClient? client = null
+    ) =>
         SendAsync(
             HttpMethod.Get,
-            Testing.Endpoints.Organisations.SubsidiariesGet(parentId.ToString(), WasteServiceCodes.Rpd)
+            Testing.Endpoints.Organisations.SubsidiariesGet(parentId.ToString(), service),
+            accept: accept,
+            client: client
         );
+
+    private static async Task ShouldBeEmptyAsync(HttpResponseMessage response, HttpStatusCode expected)
+    {
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        response.StatusCode.Should().Be(expected, content);
+        content.Should().BeEmpty();
+    }
+
+    // A parent with one subsidiary, so a refusal that let the request through would answer 200 with a list
+    private static async Task<Guid> CreateParentWithSubsidiaryAsync()
+    {
+        var parentId = await CreateOrganisationAsync();
+        await ShouldAddAsync(parentId, (await CreateOrganisationAsync(), FirstJoinerDate));
+
+        return parentId;
+    }
 
     private static async Task<OrganisationDetailsResponse[]> ShouldGetSubsidiariesAsync(Guid parentId)
     {
