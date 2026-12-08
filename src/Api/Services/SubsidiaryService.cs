@@ -11,9 +11,9 @@ namespace Defra.WasteOrganisations.Api.Services;
 /// that overlaps its joiner date is a conflict (spec 0013, The rules), as is any item when the
 /// parent is the child of a link that overlaps its joiner date, and an item that is the parent of a
 /// link that overlaps its joiner date; any conflict stores nothing. An item whose current
-/// link already has this parent and joiner date is kept unchanged; one whose current link has this
-/// parent and another joiner date ends that link and gets a new one; every other item gets a new
-/// link.
+/// link already has this parent and joiner date is kept unchanged; every other item gets a new link
+/// and ends each link to this parent that overlaps its joiner date (spec 0013, Records for the same
+/// parent), so no two of its links to this parent cover the same date.
 /// </summary>
 /// <remarks>
 /// A request that ends a link saves the ended links and then the new links in one transaction,
@@ -103,9 +103,10 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
             .Select(outcome => outcome.Link)
             .ToList();
         var endedLinks = outcomes
-            .Where(outcome => outcome.Status == SubsidiaryStatus.Updated)
-            .Select(outcome =>
-                (Stored: currentLinks[outcome.Link.ChildOrganisationId], JoinerDate: outcome.Link.ValidFrom)
+            .Where(outcome => outcome.Status != SubsidiaryStatus.Unchanged)
+            .SelectMany(outcome =>
+                LinksToThisParentThatOverlap(outcome.Link, subsidiaryLinks)
+                    .Select(stored => (Stored: stored, JoinerDate: outcome.Link.ValidFrom))
             )
             .ToList();
         if (endedLinks.Count > 0)
@@ -148,6 +149,16 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
 
         return new AddedSubsidiary(replacement, SubsidiaryStatus.Updated);
     }
+
+    private static IEnumerable<Subsidiary> LinksToThisParentThatOverlap(
+        Subsidiary newLink,
+        IReadOnlyList<Subsidiary> subsidiaryLinks
+    ) =>
+        subsidiaryLinks.Where(link =>
+            link.ChildOrganisationId == newLink.ChildOrganisationId
+            && link.ParentOrganisationId == newLink.ParentOrganisationId
+            && Overlaps(link, newLink.ValidFrom)
+        );
 
     /// <summary>
     /// Ends each stored link on the later of its <c>valid_from</c> and the joiner date, then adds
