@@ -291,30 +291,32 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
             .Where(link => link.Service == service && (link.ValidTo == null || link.ValidFrom < link.ValidTo));
 
     /// <summary>
-    /// The links in the service of the given subsidiaries that cover a date, in one query.
-    /// <c>ux_subsidiary_current</c> allows at most one current link for each subsidiary.
+    /// Reads <see cref="SubsidiaryLinks"/> in one query. <c>ux_subsidiary_current</c> allows at most
+    /// one current link for each subsidiary.
     /// </summary>
     protected virtual Task<List<Subsidiary>> FindSubsidiaryLinksAsync(
         string service,
         IReadOnlyCollection<Guid> childIds,
         CancellationToken cancellationToken
-    ) =>
-        LinksThatCoverADate(service)
-            .Where(link => childIds.Contains(link.ChildOrganisationId))
-            .ToListAsync(cancellationToken);
+    ) => SubsidiaryLinks(service, childIds).ToListAsync(cancellationToken);
 
-    /// <summary>
-    /// The links in the service whose parent is one of the given organisations and that cover a date,
-    /// in one query.
-    /// </summary>
+    /// <summary>The links in the service of the given subsidiaries that cover a date, read untracked.</summary>
+    protected IQueryable<Subsidiary> SubsidiaryLinks(string service, IReadOnlyCollection<Guid> childIds) =>
+        LinksThatCoverADate(service).Where(link => childIds.Contains(link.ChildOrganisationId));
+
+    /// <summary>Reads <see cref="SubsidiaryAsParentLinks"/> in one query.</summary>
     protected virtual Task<List<Subsidiary>> FindSubsidiaryAsParentLinksAsync(
         string service,
         IReadOnlyCollection<Guid> parentIds,
         CancellationToken cancellationToken
-    ) =>
-        LinksThatCoverADate(service)
-            .Where(link => parentIds.Contains(link.ParentOrganisationId))
-            .ToListAsync(cancellationToken);
+    ) => SubsidiaryAsParentLinks(service, parentIds).ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// The links in the service whose parent is one of the given organisations and that cover a date,
+    /// read untracked.
+    /// </summary>
+    protected IQueryable<Subsidiary> SubsidiaryAsParentLinks(string service, IReadOnlyCollection<Guid> parentIds) =>
+        LinksThatCoverADate(service).Where(link => parentIds.Contains(link.ParentOrganisationId));
 
     /// <summary>The links in the service whose child is the given organisation and that cover a date.</summary>
     protected virtual Task<List<Subsidiary>> FindParentAsChildLinksAsync(
