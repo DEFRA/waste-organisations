@@ -151,6 +151,7 @@ public class SubsidiaryExtensionsTests
         var result = new SubsidiaryConflicts([
             new SubsidiaryConflict(ThirdId, SubsidiaryConflictReason.SubsidiaryIsParent, null),
             new SubsidiaryConflict(FirstId, SubsidiaryConflictReason.HasAnotherParent, SecondId),
+            new SubsidiaryConflict(SecondId, SubsidiaryConflictReason.ParentIsSubsidiary, ThirdId),
         ]);
 
         var responses = result.ToConflictResponses();
@@ -164,6 +165,12 @@ public class SubsidiaryExtensionsTests
                     OrganisationId = FirstId,
                     Reason = "HAS_ANOTHER_PARENT",
                     ParentOrganisationId = SecondId,
+                },
+                new SubsidiaryConflictResponse
+                {
+                    OrganisationId = SecondId,
+                    Reason = "PARENT_IS_SUBSIDIARY",
+                    ParentOrganisationId = ThirdId,
                 }
             );
     }

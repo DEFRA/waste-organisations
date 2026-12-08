@@ -727,6 +727,177 @@ public class SubsidiaryServiceTests
         Logger.Entries.Should().ContainSingle().Which.Message.Should().Contain("Refused 2 ");
     }
 
+    [Theory]
+    [InlineData(-60, null, true)]
+    [InlineData(-60, 1, true)]
+    [InlineData(-60, 0, false)]
+    [InlineData(-60, -1, false)]
+    [InlineData(10, 10, false)]
+    public async Task AddAsync_ForAParentThatIsASubsidiary_ShouldRefuseOnlyWhenTheLinkOverlaps(
+        int validFromDaysAfterJoinerDate,
+        int? validToDaysAfterJoinerDate,
+        bool refused
+    )
+    {
+        var parentOfTheParentId = Guid.CreateVersion7();
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var itemId = subsidiaries[0].OrganisationId;
+        var validFrom = FirstJoinerDate.AddDays(validFromDaysAfterJoinerDate);
+        Subject.ParentAsChildLookups.Enqueue([
+            validToDaysAfterJoinerDate is { } validToDays
+                ? EndedLink(ParentId, parentOfTheParentId, validFrom, FirstJoinerDate.AddDays(validToDays))
+                : StoredLink(new(ParentId, validFrom), parentOfTheParentId),
+        ]);
+
+        var result = await AddAsync(subsidiaries);
+
+        if (refused)
+            result
+                .Should()
+                .BeOfType<SubsidiaryConflicts>()
+                .Which.Conflicts.Should()
+                .Equal(
+                    new SubsidiaryConflict(itemId, SubsidiaryConflictReason.ParentIsSubsidiary, parentOfTheParentId)
+                );
+        else
+            result
+                .Should()
+                .BeOfType<SubsidiariesAdded>()
+                .Which.Subsidiaries.Should()
+                .ContainSingle()
+                .Which.Status.Should()
+                .Be(SubsidiaryStatus.Created);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AddAsync_ForAParentThatIsASubsidiary_ShouldReportTheCurrentParentElseTheLatestEndedOne(
+        bool theParentHasACurrentLink
+    )
+    {
+        var currentParentId = Guid.CreateVersion7();
+        var latestEndedParentId = Guid.CreateVersion7();
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        List<Subsidiary> parentAsChildLinks =
+        [
+            EndedLink(ParentId, Guid.CreateVersion7(), FirstJoinerDate.AddDays(-100), FirstJoinerDate.AddDays(30)),
+            EndedLink(ParentId, latestEndedParentId, FirstJoinerDate.AddDays(-50), FirstJoinerDate.AddDays(20)),
+            EndedLink(ParentId, Guid.CreateVersion7(), FirstJoinerDate.AddDays(-80), FirstJoinerDate.AddDays(40)),
+        ];
+        if (theParentHasACurrentLink)
+            parentAsChildLinks.Insert(1, StoredLink(new(ParentId, FirstJoinerDate.AddDays(-200)), currentParentId));
+        Subject.ParentAsChildLookups.Enqueue(parentAsChildLinks);
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiaryConflicts>()
+            .Which.Conflicts.Should()
+            .ContainSingle()
+            .Which.ParentOrganisationId.Should()
+            .Be(theParentHasACurrentLink ? currentParentId : latestEndedParentId);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task AddAsync_ForAParentThatIsASubsidiary_ShouldRefuseTheTopOfACircle(int organisationsInTheCircle)
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var topId = subsidiaries[0].OrganisationId;
+        var parentOfTheParentId = organisationsInTheCircle == 2 ? topId : Guid.CreateVersion7();
+        var subsidiaryOfTheTopId = organisationsInTheCircle == 2 ? ParentId : parentOfTheParentId;
+        var linkedFrom = FirstJoinerDate.AddDays(-60);
+        Subject.ParentAsChildLookups.Enqueue([StoredLink(new(ParentId, linkedFrom), parentOfTheParentId)]);
+        Subject.SubsidiaryAsParentLookups.Enqueue([StoredLink(new(subsidiaryOfTheTopId, linkedFrom), topId)]);
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiaryConflicts>()
+            .Which.Conflicts.Should()
+            .Equal(new SubsidiaryConflict(topId, SubsidiaryConflictReason.ParentIsSubsidiary, parentOfTheParentId));
+        Context.Saves.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AddAsync_ForAParentThatIsASubsidiary_ShouldRefuseAnUpdatedItemByItsNewDate()
+    {
+        var parentOfTheParentId = Guid.CreateVersion7();
+        var subsidiaries = StoredSubsidiaries(SecondJoinerDate);
+        var itemId = subsidiaries[0].OrganisationId;
+        var currentLink = StoredLink(subsidiaries[0] with { JoinerDate = FirstJoinerDate }, ParentId);
+        Subject.SubsidiaryLinkLookups.Enqueue([currentLink]);
+        Subject.ParentAsChildLookups.Enqueue([
+            EndedLink(ParentId, parentOfTheParentId, SecondJoinerDate.AddDays(-60), SecondJoinerDate.AddDays(30)),
+        ]);
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiaryConflicts>()
+            .Which.Conflicts.Should()
+            .Equal(new SubsidiaryConflict(itemId, SubsidiaryConflictReason.ParentIsSubsidiary, parentOfTheParentId));
+        Context.Saves.Should().BeEmpty();
+        Subject.TransactionCalls.Should().Be(0);
+        currentLink.ValidTo.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AddAsync_ForAParentThatIsASubsidiary_ShouldNotReadOrCheckWhenEveryItemIsUnchanged()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate, SecondJoinerDate);
+        Subject.SubsidiaryLinkLookups.Enqueue([
+            StoredLink(subsidiaries[0], ParentId),
+            StoredLink(subsidiaries[1], ParentId),
+        ]);
+        Subject.ParentAsChildLookups.Enqueue([
+            StoredLink(new(ParentId, SecondJoinerDate.AddDays(-60)), Guid.CreateVersion7()),
+        ]);
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiariesAdded>()
+            .Which.Subsidiaries.Select(subsidiary => subsidiary.Status)
+            .Should()
+            .Equal(SubsidiaryStatus.Unchanged, SubsidiaryStatus.Unchanged);
+        Subject.ParentAsChildLookups.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AddAsync_WhenAnItemBreaksSeveralRules_ShouldGiveTheFirstReasonOnly(bool theItemHasAnotherParent)
+    {
+        var otherParentId = Guid.CreateVersion7();
+        var parentOfTheParentId = Guid.CreateVersion7();
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var itemId = subsidiaries[0].OrganisationId;
+        var linkedFrom = FirstJoinerDate.AddDays(-60);
+        if (theItemHasAnotherParent)
+            Subject.SubsidiaryLinkLookups.Enqueue([StoredLink(new(itemId, linkedFrom), otherParentId)]);
+        Subject.ParentAsChildLookups.Enqueue([StoredLink(new(ParentId, linkedFrom), parentOfTheParentId)]);
+        Subject.SubsidiaryAsParentLookups.Enqueue([StoredLink(new(Guid.CreateVersion7(), linkedFrom), itemId)]);
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiaryConflicts>()
+            .Which.Conflicts.Should()
+            .Equal(
+                theItemHasAnotherParent
+                    ? new SubsidiaryConflict(itemId, SubsidiaryConflictReason.HasAnotherParent, otherParentId)
+                    : new SubsidiaryConflict(itemId, SubsidiaryConflictReason.ParentIsSubsidiary, parentOfTheParentId)
+            );
+    }
+
     [Fact]
     public async Task AddAsync_WhenTheSaveBreaksTheCurrentLinkIndex_ShouldGiveUnchangedAndSaveOnlyTheNewLink()
     {
@@ -826,6 +997,35 @@ public class SubsidiaryServiceTests
         Context.Saves.Should().BeEmpty();
         Context.ChangeTracker.Entries().Should().BeEmpty();
         Logger.Entries.Should().ContainSingle().Which.Message.Should().Contain("Refused 1 ");
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenTheSaveBreaksTheCurrentLinkIndex_ShouldApplyTheRulesToTheSecondLookUp()
+    {
+        var parentOfTheParentId = Guid.CreateVersion7();
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        Subject.ParentAsChildLookups.Enqueue([]);
+        Subject.ParentAsChildLookups.Enqueue([
+            StoredLink(new(ParentId, FirstJoinerDate.AddDays(-60)), parentOfTheParentId),
+        ]);
+        Context.Failures.Enqueue(UniqueViolation("ux_subsidiary_current"));
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiaryConflicts>()
+            .Which.Conflicts.Should()
+            .Equal(
+                new SubsidiaryConflict(
+                    subsidiaries[0].OrganisationId,
+                    SubsidiaryConflictReason.ParentIsSubsidiary,
+                    parentOfTheParentId
+                )
+            );
+        Subject.SubsidiaryLinkLookupCount.Should().Be(2);
+        Context.Saves.Should().BeEmpty();
+        Context.ChangeTracker.Entries().Should().BeEmpty();
     }
 
     [Fact]
