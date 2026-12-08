@@ -967,6 +967,36 @@ public class SubsidiaryServiceTests
         Subject.ParentAsChildLookups.Should().ContainSingle();
     }
 
+    [Fact]
+    public async Task AddAsync_WhenAnUnchangedItemPrecedesANewItem_ShouldCheckOnlyTheNewItem()
+    {
+        var parentOfTheParentId = Guid.CreateVersion7();
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate, SecondJoinerDate);
+        var unchangedItemId = subsidiaries[0].OrganisationId;
+        Subject.SubsidiaryLinkLookups.Enqueue([StoredLink(subsidiaries[0], ParentId)]);
+        Subject.ParentAsChildLookups.Enqueue([
+            StoredLink(new(ParentId, SecondJoinerDate.AddDays(-60)), parentOfTheParentId),
+        ]);
+        Subject.SubsidiaryAsParentLookups.Enqueue([
+            StoredLink(new(Guid.CreateVersion7(), FirstJoinerDate), unchangedItemId),
+        ]);
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiaryConflicts>()
+            .Which.Conflicts.Should()
+            .Equal(
+                new SubsidiaryConflict(
+                    subsidiaries[1].OrganisationId,
+                    SubsidiaryConflictReason.ParentIsSubsidiary,
+                    parentOfTheParentId
+                )
+            );
+        Context.Saves.Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
