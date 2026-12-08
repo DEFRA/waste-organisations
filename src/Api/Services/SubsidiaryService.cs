@@ -9,7 +9,8 @@ namespace Defra.WasteOrganisations.Api.Services;
 /// Links stored organisations to a parent organisation through the request's
 /// <see cref="PostgresDbContext"/> (spec 0010, Persistence). An item with a link to another parent
 /// that overlaps its joiner date is a conflict (spec 0013, The rules), as is an item with no current
-/// link that is an ancestor of the parent, and any conflict stores nothing. An item whose current
+/// link that is an ancestor of the parent, and an item that is the parent of a link that overlaps
+/// its joiner date; any conflict stores nothing. An item whose current
 /// link already has this parent and joiner date is kept unchanged; one whose current link has this
 /// parent and another joiner date ends that link and gets a new one; every other item gets a new
 /// link.
@@ -71,8 +72,14 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
             ? await FindAncestorIdsAsync(organisationId, service, cancellationToken)
             : [];
 
+        var linksAsParent = subsidiaries.Any(subsidiary => !IsUnchanged(subsidiary, organisationId, currentLinks))
+            ? await FindSubsidiaryAsParentLinksAsync(service, requestedIds, cancellationToken)
+            : [];
+
         var conflicts = subsidiaries
-            .Select(subsidiary => ConflictOf(subsidiary, organisationId, subsidiaryLinks, currentLinks, ancestorIds))
+            .Select(subsidiary =>
+                ConflictOf(subsidiary, organisationId, subsidiaryLinks, currentLinks, ancestorIds, linksAsParent)
+            )
             .OfType<SubsidiaryConflict>()
             .ToList();
         if (conflicts.Count > 0)
@@ -193,7 +200,8 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         Guid organisationId,
         IReadOnlyList<Subsidiary> subsidiaryLinks,
         Dictionary<Guid, Subsidiary> currentLinks,
-        HashSet<Guid> ancestorIds
+        HashSet<Guid> ancestorIds,
+        IReadOnlyList<Subsidiary> linksAsParent
     )
     {
         var childId = subsidiary.OrganisationId;
@@ -210,8 +218,13 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
                 blocking.ParentOrganisationId
             );
 
-        return !currentLinks.ContainsKey(childId) && ancestorIds.Contains(childId)
-            ? new SubsidiaryConflict(childId, SubsidiaryConflictReason.ParentIsSubsidiary, null)
+        if (!currentLinks.ContainsKey(childId) && ancestorIds.Contains(childId))
+            return new SubsidiaryConflict(childId, SubsidiaryConflictReason.ParentIsSubsidiary, null);
+
+        var linksOfItemAsParent = linksAsParent.Where(link => link.ParentOrganisationId == childId);
+
+        return BlockingLink(linksOfItemAsParent, subsidiary.JoinerDate) is not null
+            ? new SubsidiaryConflict(childId, SubsidiaryConflictReason.SubsidiaryIsParent, null)
             : null;
     }
 
@@ -299,6 +312,19 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
     ) =>
         LinksThatCoverADate(service)
             .Where(link => childIds.Contains(link.ChildOrganisationId))
+            .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// The links in the service whose parent is one of the given organisations and that cover a date,
+    /// in one query.
+    /// </summary>
+    protected virtual Task<List<Subsidiary>> FindSubsidiaryAsParentLinksAsync(
+        string service,
+        IReadOnlyCollection<Guid> parentIds,
+        CancellationToken cancellationToken
+    ) =>
+        LinksThatCoverADate(service)
+            .Where(link => parentIds.Contains(link.ParentOrganisationId))
             .ToListAsync(cancellationToken);
 
     /// <summary>The parent of the current link in the service of one organisation, or null.</summary>
