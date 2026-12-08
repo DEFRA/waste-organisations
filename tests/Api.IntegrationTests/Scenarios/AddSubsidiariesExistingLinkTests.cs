@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
 
 // The v2 add-subsidiaries against stored links (spec 0010, Tests: Jira Scenarios 4 to 6, 9 and 10,
-// and concurrent requests; spec 0013, Jira Scenarios 10 and 11), against the Compose stack
+// and concurrent requests; spec 0013, Jira Scenarios 9 to 12), against the Compose stack
 public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
 {
     private const string EarlierDate = "2026-09-01";
@@ -224,6 +224,52 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
                 }
             );
         (await StoredLinksOfChildAsync(parentId)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SubsidiaryWhoseLinkEndsAfterTheJoinerDate_ShouldBeConflictAndOnTheJoinerDateBeCreated()
+    {
+        var firstParentId = await CreateOrganisationAsync();
+        var secondParentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        await ShouldAddAsync(firstParentId, Subsidiaries((childId, "2026-01-01")));
+        await EndCurrentLinkOfChildAsync(childId, new DateOnly(2026, 3, 1));
+
+        var conflicts = await ShouldConflictAsync(secondParentId, Subsidiaries((childId, "2026-02-01")));
+
+        conflicts
+            .Should()
+            .Equal(
+                new SubsidiaryConflictResponse
+                {
+                    OrganisationId = childId,
+                    Reason = "HAS_ANOTHER_PARENT",
+                    ParentOrganisationId = firstParentId,
+                }
+            );
+        (await StoredLinksOfChildAsync(childId)).Should().ContainSingle();
+
+        var added = await ShouldAddAsync(secondParentId, Subsidiaries((childId, "2026-03-01")));
+
+        added.Should().Equal(Response(childId, new DateOnly(2026, 3, 1), "CREATED"));
+        var links = await StoredLinksOfChildAsync(childId);
+        links.Should().HaveCount(2);
+        ShouldBeTheOnlyCurrentLink(links, secondParentId, new DateOnly(2026, 3, 1));
+    }
+
+    [Fact]
+    public async Task SubsidiaryAddedUnderAParentWhoseLinkEndedOnTheJoinerDate_ShouldBeCreated()
+    {
+        var topId = await CreateOrganisationAsync();
+        var middleId = await CreateOrganisationAsync();
+        var bottomId = await CreateOrganisationAsync();
+        await ShouldAddAsync(topId, Subsidiaries((middleId, "2026-01-01")));
+        await EndCurrentLinkOfChildAsync(middleId, new DateOnly(2026, 3, 1));
+
+        var added = await ShouldAddAsync(middleId, Subsidiaries((bottomId, "2026-03-01")));
+
+        added.Should().Equal(Response(bottomId, new DateOnly(2026, 3, 1), "CREATED"));
+        ShouldBeTheOnlyCurrentLink(await StoredLinksOfChildAsync(bottomId), middleId, new DateOnly(2026, 3, 1));
     }
 
     [Fact]
