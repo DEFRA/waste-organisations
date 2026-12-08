@@ -1,12 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using AwesomeAssertions;
-using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
-using Address = Defra.WasteOrganisations.Api.Data.Postgres.Entities.Address;
 using Organisation = Defra.WasteOrganisations.Api.Data.Postgres.Entities.Organisation;
 
 namespace Defra.WasteOrganisations.Api.Tests.Endpoints.Organisations;
@@ -18,7 +16,6 @@ public class GetDetailsTests(ApiWebApplicationFactory factory, ITestOutputHelper
 {
     private const string MediaType = "application/vnd.defra.waste-organisations+json";
     private static readonly Guid s_id = new("0199c0f6-1f7a-7c8e-9f3a-5b2d8c4e7a10");
-    private static readonly DateTime s_created = new(2026, 11, 4, 12, 0, 0, DateTimeKind.Utc);
 
     private IPostgresOrganisationService MockPostgresOrganisationService { get; } =
         Substitute.For<IPostgresOrganisationService>();
@@ -36,7 +33,9 @@ public class GetDetailsTests(ApiWebApplicationFactory factory, ITestOutputHelper
     [Fact]
     public async Task WhenOrganisationFound_ShouldBeOk()
     {
-        MockPostgresOrganisationService.GetAsync(s_id, Arg.Any<CancellationToken>()).Returns(StoredOrganisation());
+        MockPostgresOrganisationService
+            .GetAsync(s_id, Arg.Any<CancellationToken>())
+            .Returns(OrganisationData.StoredOrganisation(s_id, "Acme Waste Ltd"));
 
         var response = await SendGet(s_id.ToString());
         var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
@@ -120,72 +119,6 @@ public class GetDetailsTests(ApiWebApplicationFactory factory, ITestOutputHelper
 
     private async Task ShouldNotHaveCalledThePostgresService() =>
         await MockPostgresOrganisationService.DidNotReceive().GetAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
-
-    // ValidFrom, CreatedAt and UpdatedAt are set where a row has them,
-    // so the snapshot shows that none of them reaches the response
-    private static Organisation StoredOrganisation()
-    {
-        var organisationType = new OrganisationType { Id = Guid.NewGuid(), Code = "LTD" };
-        var organisation = new Organisation
-        {
-            Id = s_id,
-            Name = "Acme Waste Ltd",
-            TradingName = "Acme",
-            CompaniesHouseNumber = "12345678",
-            RegulatorNation = "GB-ENG",
-            OrganisationTypeId = organisationType.Id,
-            OrganisationType = organisationType,
-            ValidFrom = s_created,
-            CreatedAt = s_created,
-            UpdatedAt = s_created,
-        };
-        var millHouse = new Address
-        {
-            Id = Guid.NewGuid(),
-            AddressLine1 = "Unit 4, Mill House",
-            AddressLine2 = "12A High Street",
-            TownOrCity = "Testville",
-            County = "Testshire",
-            Postcode = "AB1 2CD",
-            CountryIso = "GB",
-            CreatedAt = s_created,
-            UpdatedAt = s_created,
-        };
-        var harbourRoad = new Address
-        {
-            Id = Guid.NewGuid(),
-            AddressLine1 = "12 Harbour Road",
-            TownOrCity = "Hong Kong",
-            CountryIso = "HK",
-            CreatedAt = s_created,
-            UpdatedAt = s_created,
-        };
-
-        organisation.Addresses.Add(Link(organisation, millHouse, "REGISTERED"));
-        organisation.Addresses.Add(Link(organisation, millHouse, "PRINCIPAL"));
-        organisation.Addresses.Add(Link(organisation, harbourRoad, "CORRESPONDENCE"));
-
-        return organisation;
-    }
-
-    private static OrganisationAddress Link(Organisation organisation, Address address, string usageType)
-    {
-        var addressUsageType = new AddressUsageType { Id = Guid.NewGuid(), Name = usageType };
-
-        return new OrganisationAddress
-        {
-            Id = Guid.NewGuid(),
-            OrganisationId = organisation.Id,
-            Organisation = organisation,
-            AddressId = address.Id,
-            Address = address,
-            UsageTypeId = addressUsageType.Id,
-            UsageType = addressUsageType,
-            ValidFrom = s_created,
-            CreatedAt = s_created,
-            UpdatedAt = s_created,
-        };
-    }
 
     private Task<HttpResponseMessage> SendGet(
         string id,
