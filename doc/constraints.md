@@ -10,7 +10,7 @@ Rules that exist only in this repo, and its accepted deviations from the shared 
 
 - v1 is the permanent default API version and its behaviour is frozen by `tests/Api.V1.Tests`. New or changed behaviour is an endpoint that declares `.WithApiVersions(2)`, or the next version. The mechanism is in the README section "API versioning" and spec 0004.
 - v2 requests use nullable members with `[Required]` (spec 0005, Decisions). v1 DTOs use the C# `required` modifier and are frozen, as are v1 response names.
-- `OrganisationResponse` is the create's item, not yet the general one. Leave it and `OrganisationDetailsResponse` as they are until the next v2 endpoint that returns an organisation shows which shape is the general one; that endpoint's spec decides any rename.
+- `OrganisationDetailsResponse` is the general v2 organisation item, returned by `GET /organisations/{id}` and by `GET /organisations/{id}/subsidiaries/{service}`. `OrganisationResponse` stays the item of the create, and neither type is renamed, so no schema name changes in `/openapi/v2.json` (spec 0012, Decisions).
 - Each endpoint is a static class under `src/Api/Endpoints/<Resource>/` with a `Map...` extension method registered in `Endpoints.cs`; services live in `src/Api/Services`.
 - MongoDB indexes are declared in `MongoIndexService`.
 - A comment that records a decision points at the spec that made it, as the existing code does (`spec 0005, Decisions`).
