@@ -46,8 +46,10 @@ public sealed record SubsidiaryConflicts(IReadOnlyList<SubsidiaryConflict> Confl
 /// <param name="OrganisationId">The organisation id of the request item.</param>
 /// <param name="Reason">Why the item cannot be added.</param>
 /// <param name="ParentOrganisationId">
-/// The current parent of the subsidiary for <see cref="SubsidiaryConflictReason.HasAnotherParent"/>;
-/// otherwise null.
+/// The parent of the blocking link: the other parent of the subsidiary for
+/// <see cref="SubsidiaryConflictReason.HasAnotherParent"/> (<c>HAS_ANOTHER_PARENT</c>), or the parent
+/// of the parent for <see cref="SubsidiaryConflictReason.ParentIsSubsidiary"/>
+/// (<c>PARENT_IS_SUBSIDIARY</c>); otherwise null.
 /// </param>
 public sealed record SubsidiaryConflict(
     Guid OrganisationId,
@@ -62,16 +64,22 @@ public sealed record SubsidiaryConflict(
 public enum SubsidiaryConflictReason
 {
     /// <summary>
-    /// The subsidiary has a current link to another parent in the service.
+    /// The subsidiary has a link to another parent in the service that overlaps the joiner date.
     /// </summary>
     [JsonStringEnumMemberName("HAS_ANOTHER_PARENT")]
     HasAnotherParent,
 
     /// <summary>
-    /// The subsidiary is an ancestor of the parent, so the link would close a circle.
+    /// The parent has a link as a subsidiary in the service that overlaps the joiner date.
     /// </summary>
-    [JsonStringEnumMemberName("CIRCULAR_RELATIONSHIP")]
-    CircularRelationship,
+    [JsonStringEnumMemberName("PARENT_IS_SUBSIDIARY")]
+    ParentIsSubsidiary,
+
+    /// <summary>
+    /// The subsidiary has a link as a parent in the service that overlaps the joiner date.
+    /// </summary>
+    [JsonStringEnumMemberName("SUBSIDIARY_IS_PARENT")]
+    SubsidiaryIsParent,
 }
 
 /// <summary>
