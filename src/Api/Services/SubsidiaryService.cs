@@ -7,11 +7,12 @@ namespace Defra.WasteOrganisations.Api.Services;
 
 /// <summary>
 /// Links stored organisations to a parent organisation through the request's
-/// <see cref="PostgresDbContext"/> (spec 0010, Persistence). An item whose current link has
-/// another parent is a conflict, as is an item with no current link that is an ancestor of the
-/// parent, and any conflict stores nothing. An item whose current link already has this parent and
-/// joiner date is kept unchanged; one whose current link has this parent and another joiner date
-/// ends that link and gets a new one; every other item gets a new link.
+/// <see cref="PostgresDbContext"/> (spec 0010, Persistence). An item with a link to another parent
+/// that overlaps its joiner date is a conflict (spec 0013, The rules), as is an item with no current
+/// link that is an ancestor of the parent, and any conflict stores nothing. An item whose current
+/// link already has this parent and joiner date is kept unchanged; one whose current link has this
+/// parent and another joiner date ends that link and gets a new one; every other item gets a new
+/// link.
 /// </summary>
 /// <remarks>
 /// A request that ends a link saves the ended links and then the new links in one transaction,
@@ -71,7 +72,7 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
             : [];
 
         var conflicts = subsidiaries
-            .Select(subsidiary => ConflictOf(subsidiary.OrganisationId, organisationId, currentLinks, ancestorIds))
+            .Select(subsidiary => ConflictOf(subsidiary, organisationId, subsidiaryLinks, currentLinks, ancestorIds))
             .OfType<SubsidiaryConflict>()
             .ToList();
         if (conflicts.Count > 0)
@@ -188,24 +189,58 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
             );
 
     private static SubsidiaryConflict? ConflictOf(
-        Guid childId,
+        SubsidiaryToAdd subsidiary,
         Guid organisationId,
+        IReadOnlyList<Subsidiary> subsidiaryLinks,
         Dictionary<Guid, Subsidiary> currentLinks,
         HashSet<Guid> ancestorIds
     )
     {
-        if (currentLinks.TryGetValue(childId, out var current))
-            return current.ParentOrganisationId == organisationId
-                ? null
-                : new SubsidiaryConflict(
-                    childId,
-                    SubsidiaryConflictReason.HasAnotherParent,
-                    current.ParentOrganisationId
-                );
+        var childId = subsidiary.OrganisationId;
+        if (IsUnchanged(subsidiary, organisationId, currentLinks))
+            return null;
 
-        return ancestorIds.Contains(childId)
+        var linksToAnotherParent = subsidiaryLinks.Where(link =>
+            link.ChildOrganisationId == childId && link.ParentOrganisationId != organisationId
+        );
+        if (BlockingLink(linksToAnotherParent, subsidiary.JoinerDate) is { } blocking)
+            return new SubsidiaryConflict(
+                childId,
+                SubsidiaryConflictReason.HasAnotherParent,
+                blocking.ParentOrganisationId
+            );
+
+        return !currentLinks.ContainsKey(childId) && ancestorIds.Contains(childId)
             ? new SubsidiaryConflict(childId, SubsidiaryConflictReason.ParentIsSubsidiary, null)
             : null;
+    }
+
+    private static bool IsUnchanged(
+        SubsidiaryToAdd subsidiary,
+        Guid organisationId,
+        Dictionary<Guid, Subsidiary> currentLinks
+    ) =>
+        currentLinks.TryGetValue(subsidiary.OrganisationId, out var current)
+        && current.ParentOrganisationId == organisationId
+        && current.ValidFrom == subsidiary.JoinerDate;
+
+    /// <summary>
+    /// Whether a link covers a date on or after the joiner date: its half-open period
+    /// <c>[valid_from, valid_to)</c> is not empty and does not end on or before the joiner date
+    /// (spec 0013, Periods and overlap).
+    /// </summary>
+    private static bool Overlaps(Subsidiary link, DateOnly joinerDate) =>
+        link.ValidTo is not { } validTo || (link.ValidFrom < validTo && validTo > joinerDate);
+
+    /// <summary>
+    /// The link that names the parent of a conflict: of the links that overlap the joiner date, the
+    /// current one, otherwise the one with the latest <c>valid_from</c>; null when none overlaps.
+    /// </summary>
+    private static Subsidiary? BlockingLink(IEnumerable<Subsidiary> links, DateOnly joinerDate)
+    {
+        var overlapping = links.Where(link => Overlaps(link, joinerDate)).ToList();
+
+        return overlapping.Find(link => link.ValidTo == null) ?? overlapping.MaxBy(link => link.ValidFrom);
     }
 
     /// <summary>
