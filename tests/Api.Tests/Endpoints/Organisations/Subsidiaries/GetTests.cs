@@ -1,7 +1,9 @@
 using System.Net;
+using System.Net.Http.Json;
 using AwesomeAssertions;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Services;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Address = Defra.WasteOrganisations.Api.Data.Postgres.Entities.Address;
@@ -70,6 +72,81 @@ public class GetTests(ApiWebApplicationFactory factory, ITestOutputHelper output
         content.Should().BeEmpty();
         await MockSubsidiaryService.Received(1).GetAsync(s_parentId, "rpd", Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task WhenServiceInUpperCase_ShouldReadInTheServiceCode()
+    {
+        GivenTheServiceReturns([]);
+
+        var response = await SendGet(s_parentId.ToString(), "RPD");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        await MockSubsidiaryService.Received(1).GetAsync(s_parentId, "rpd", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task WhenNoCredentials_ShouldBeUnauthorizedWithEmptyBody()
+    {
+        var response = await SendGet(s_parentId.ToString(), "rpd", CreateClient(addAuthorizationHeader: false));
+
+        await ShouldBeEmpty(response, HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task WhenWriteOnlyCredentials_ShouldBeForbiddenWithEmptyBody()
+    {
+        var response = await SendGet(s_parentId.ToString(), "rpd", CreateClient(testUser: TestUser.WriteOnly));
+
+        await ShouldBeEmpty(response, HttpStatusCode.Forbidden);
+    }
+
+    // v1 has no endpoint on this path, so routing matches nothing
+    [Theory]
+    [InlineData(null)]
+    [InlineData($"{MediaType}; version=1")]
+    public async Task WhenVersion2NotRequested_ShouldBeNotFoundWithEmptyBody(string? acceptHeaderValue)
+    {
+        var response = await SendGet(s_parentId.ToString(), "rpd", acceptHeaderValue: acceptHeaderValue);
+
+        await ShouldBeEmpty(response, HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task WhenVersion3Requested_ShouldBeNotAcceptable()
+    {
+        var response = await SendGet(s_parentId.ToString(), "rpd", acceptHeaderValue: $"{MediaType}; version=3");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotAcceptable);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(TestContext.Current.CancellationToken);
+        problem!.Detail.Should().Be("Unsupported API version");
+        await ShouldNotHaveCalledTheService();
+    }
+
+    [Theory]
+    [InlineData("0199c0f5-9d8c-7b6a-8e4d-3c2b1a0f9e8d", "dwt", true)]
+    [InlineData("0199c0f5-9d8c-7b6a-8e4d-3c2b1a0f9e8d", "dwt", false)]
+    [InlineData("not-a-guid", "rpd", true)]
+    [InlineData("not-a-guid", "rpd", false)]
+    public async Task WhenRouteDoesNotMatch_ShouldBeNotFoundWithEmptyBody(string id, string service, bool authenticated)
+    {
+        var response = await SendGet(id, service, CreateClient(addAuthorizationHeader: authenticated));
+
+        await ShouldBeEmpty(response, HttpStatusCode.NotFound);
+    }
+
+    private async Task ShouldBeEmpty(HttpResponseMessage response, HttpStatusCode statusCode)
+    {
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(statusCode);
+        content.Should().BeEmpty();
+        await ShouldNotHaveCalledTheService();
+    }
+
+    private async Task ShouldNotHaveCalledTheService() =>
+        await MockSubsidiaryService
+            .DidNotReceive()
+            .GetAsync(Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
 
     private void GivenTheServiceReturns(IReadOnlyList<Organisation>? subsidiaries) =>
         MockSubsidiaryService
