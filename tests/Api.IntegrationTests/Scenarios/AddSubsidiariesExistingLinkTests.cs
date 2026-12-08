@@ -10,8 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
 
-// The v2 add-subsidiaries for a subsidiary that already has a current link (spec 0010, Tests:
-// Jira Scenarios 4 to 6, 9 and 10, and concurrent requests), against the Compose stack
+// The v2 add-subsidiaries against stored links (spec 0010, Tests: Jira Scenarios 4 to 6, 9 and 10,
+// and concurrent requests; spec 0013, Jira Scenarios 10 and 11), against the Compose stack
 public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
 {
     private const string EarlierDate = "2026-09-01";
@@ -178,6 +178,52 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
             );
         (await StoredLinksOfParentAsync(firstId)).Should().BeEmpty();
         (await StoredLinksOfChildAsync(secondId)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SubsidiaryAddedUnderASubsidiary_ShouldBeConflictNamingTheParentOfTheParentAndStoreNoRow()
+    {
+        var topId = await CreateOrganisationAsync();
+        var middleId = await CreateOrganisationAsync();
+        var bottomId = await CreateOrganisationAsync();
+        await ShouldAddAsync(topId, Subsidiaries((middleId, EarlierDate)));
+
+        var conflicts = await ShouldConflictAsync(middleId, Subsidiaries((bottomId, EarlierDate)));
+
+        conflicts
+            .Should()
+            .Equal(
+                new SubsidiaryConflictResponse
+                {
+                    OrganisationId = bottomId,
+                    Reason = "PARENT_IS_SUBSIDIARY",
+                    ParentOrganisationId = topId,
+                }
+            );
+        (await StoredLinksOfChildAsync(bottomId)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ParentAddedUnderAnotherParent_ShouldBeConflictWithoutAParentIdAndStoreNoRow()
+    {
+        var parentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        var newParentId = await CreateOrganisationAsync();
+        await ShouldAddAsync(parentId, Subsidiaries((childId, EarlierDate)));
+
+        var conflicts = await ShouldConflictAsync(newParentId, Subsidiaries((parentId, EarlierDate)));
+
+        conflicts
+            .Should()
+            .Equal(
+                new SubsidiaryConflictResponse
+                {
+                    OrganisationId = parentId,
+                    Reason = "SUBSIDIARY_IS_PARENT",
+                    ParentOrganisationId = null,
+                }
+            );
+        (await StoredLinksOfChildAsync(parentId)).Should().BeEmpty();
     }
 
     [Fact]
