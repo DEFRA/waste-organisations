@@ -1,4 +1,5 @@
 using Defra.WasteOrganisations.Api.Data;
+using Defra.WasteOrganisations.Api.Data.Postgres;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Extensions;
@@ -138,17 +139,10 @@ public class PostgresOrganisationService(PostgresDbContext context, ILogger<Post
 
     /// <summary>
     /// The organisation with the given id, untracked, with its organisation type and its current
-    /// links. EF Core merges the two identical filtered includes into one filtered join.
+    /// links.
     /// </summary>
     protected IQueryable<Organisation> OrganisationWithCurrentAddresses(Guid id) =>
-        context
-            .Organisations.AsNoTracking()
-            .Where(organisation => organisation.Id == id)
-            .Include(organisation => organisation.OrganisationType)
-            .Include(organisation => organisation.Addresses.Where(link => link.ValidTo == null))
-                .ThenInclude(link => link.Address)
-            .Include(organisation => organisation.Addresses.Where(link => link.ValidTo == null))
-                .ThenInclude(link => link.UsageType);
+        context.Organisations.AsNoTracking().Where(organisation => organisation.Id == id).WithTypeAndCurrentAddresses();
 
     /// <summary>
     /// The id of the organisation holding the given normalised Companies House number, or null.

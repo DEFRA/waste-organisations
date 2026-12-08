@@ -14,14 +14,20 @@ namespace Defra.WasteOrganisations.Api.Mapping;
 public static class OrganisationDetailsExtensions
 {
     /// <summary>
-    /// Builds the response holding the organisation as its one item: one address item per distinct
+    /// Builds the response holding <see cref="ToDetailsItem"/> of the organisation as its one item.
+    /// </summary>
+    public static GetOrganisationDetailsResponse ToDetailsResponse(this Organisation organisation) =>
+        new() { Organisations = [organisation.ToDetailsItem()] };
+
+    /// <summary>
+    /// Builds the item for the organisation: one address item per distinct
     /// <see cref="OrganisationAddress.AddressId"/> among the organisation's
     /// <see cref="OrganisationAddress"/> rows, each with the kinds of its rows. Expects
     /// <see cref="Organisation.Addresses"/> to hold only the current links, with every
     /// <see cref="OrganisationAddress.Address"/> and <see cref="OrganisationAddress.UsageType"/>
     /// navigation loaded.
     /// </summary>
-    public static GetOrganisationDetailsResponse ToDetailsResponse(this Organisation organisation)
+    public static OrganisationDetailsResponse ToDetailsItem(this Organisation organisation)
     {
         // A no-tracking query gives each link its own Address instance, so links are grouped by
         // the id rather than by the reference
@@ -32,22 +38,16 @@ public static class OrganisationDetailsExtensions
             )
             .ToArray();
 
-        return new GetOrganisationDetailsResponse
+        return new OrganisationDetailsResponse
         {
-            Organisations =
-            [
-                new OrganisationDetailsResponse
-                {
-                    Id = organisation.Id,
-                    Name = organisation.Name,
-                    TradingName = organisation.TradingName,
-                    CompaniesHouseNumber = organisation.CompaniesHouseNumber,
-                    RegulatorNation = organisation.RegulatorNation.FromJsonValue<RegulatorNation>(),
-                    OrganisationType = organisation.OrganisationType?.Code,
-                    ValidTo = organisation.ValidTo is { } validTo ? AsUtc(validTo) : null,
-                    Addresses = addresses,
-                },
-            ],
+            Id = organisation.Id,
+            Name = organisation.Name,
+            TradingName = organisation.TradingName,
+            CompaniesHouseNumber = organisation.CompaniesHouseNumber,
+            RegulatorNation = organisation.RegulatorNation.FromJsonValue<RegulatorNation>(),
+            OrganisationType = organisation.OrganisationType?.Code,
+            ValidTo = organisation.ValidTo is { } validTo ? AsUtc(validTo) : null,
+            Addresses = addresses,
         };
     }
 
