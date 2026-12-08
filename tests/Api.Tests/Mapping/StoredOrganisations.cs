@@ -16,7 +16,7 @@ internal static class StoredOrganisations
             CountryIso = "GB",
         };
 
-    internal static Organisation StoredOrganisation(params (Address Address, string UsageType)[] links)
+    internal static Organisation OrganisationWithAddresses(params (Address Address, string UsageType)[] links)
     {
         var organisation = new Organisation
         {

@@ -202,8 +202,8 @@ public class SubsidiaryExtensionsTests
     [Fact]
     public void ToSubsidiariesResponse_ShouldKeepTheOrderGiven()
     {
-        var second = StoredOrganisation((StoredAddress("12 Harbour Road"), "REGISTERED"));
-        var first = StoredOrganisation((StoredAddress("12A High Street"), "REGISTERED"));
+        var second = OrganisationWithAddresses((StoredAddress("12 Harbour Road"), "REGISTERED"));
+        var first = OrganisationWithAddresses((StoredAddress("12A High Street"), "REGISTERED"));
         second.Id = SecondId;
         first.Id = FirstId;
 
@@ -224,13 +224,13 @@ public class SubsidiaryExtensionsTests
     public void ToSubsidiariesResponse_ShouldGiveTheDetailsItemOfEachOrganisation()
     {
         var shared = StoredAddress("12A High Street");
-        var withTwoAddresses = StoredOrganisation(
+        var withTwoAddresses = OrganisationWithAddresses(
             (shared, "REGISTERED"),
             (StoredAddress("12 Harbour Road"), "CORRESPONDENCE"),
             (shared, "PRINCIPAL")
         );
         withTwoAddresses.TradingName = "Acme";
-        var withNoAddress = StoredOrganisation();
+        var withNoAddress = OrganisationWithAddresses();
         withNoAddress.Name = "Other Waste Ltd";
         withNoAddress.ValidTo = new DateTime(2026, 7, 2, 10, 15, 30, DateTimeKind.Utc);
         var organisations = new[] { withTwoAddresses, withNoAddress };

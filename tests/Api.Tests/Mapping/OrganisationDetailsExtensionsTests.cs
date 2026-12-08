@@ -12,7 +12,7 @@ public class OrganisationDetailsExtensionsTests
     [Fact]
     public void ToDetailsResponse_ShouldHoldTheOrganisationAsTheOneItem()
     {
-        var organisation = StoredOrganisation((StoredAddress("12A High Street"), "REGISTERED"));
+        var organisation = OrganisationWithAddresses((StoredAddress("12A High Street"), "REGISTERED"));
         organisation.TradingName = "Acme";
 
         var response = organisation.ToDetailsResponse();
@@ -38,7 +38,11 @@ public class OrganisationDetailsExtensionsTests
     {
         var shared = StoredAddress("12A High Street");
         var other = StoredAddress("12 Harbour Road");
-        var organisation = StoredOrganisation((shared, "REGISTERED"), (other, "CORRESPONDENCE"), (shared, "PRINCIPAL"));
+        var organisation = OrganisationWithAddresses(
+            (shared, "REGISTERED"),
+            (other, "CORRESPONDENCE"),
+            (shared, "PRINCIPAL")
+        );
 
         var addresses = organisation.ToDetailsResponse().Organisations[0].Addresses;
 
@@ -58,7 +62,7 @@ public class OrganisationDetailsExtensionsTests
     [Fact]
     public void ToDetailsResponse_WithNoLinks_ShouldGiveAnEmptyAddressArray()
     {
-        var organisation = StoredOrganisation();
+        var organisation = OrganisationWithAddresses();
 
         organisation.ToDetailsResponse().Organisations[0].Addresses.Should().BeEmpty();
     }
@@ -69,7 +73,7 @@ public class OrganisationDetailsExtensionsTests
         var registered = StoredAddress("12A High Street");
         var principal = StoredAddress("12A High Street");
         principal.Id = registered.Id;
-        var organisation = StoredOrganisation((registered, "REGISTERED"), (principal, "PRINCIPAL"));
+        var organisation = OrganisationWithAddresses((registered, "REGISTERED"), (principal, "PRINCIPAL"));
         organisation.Addresses[0].ValidFrom = new DateTime(2026, 11, 1, 9, 0, 0, DateTimeKind.Utc);
         organisation.Addresses[1].ValidFrom = new DateTime(2026, 11, 5, 14, 30, 0, DateTimeKind.Utc);
 
@@ -91,7 +95,7 @@ public class OrganisationDetailsExtensionsTests
             AddressLine1 = "12 Harbour Road",
             Postcode = "AB1 2CD",
         };
-        var organisation = StoredOrganisation((address, "PRINCIPAL"));
+        var organisation = OrganisationWithAddresses((address, "PRINCIPAL"));
         organisation.OrganisationType = null;
         organisation.OrganisationTypeId = null;
 
@@ -124,7 +128,7 @@ public class OrganisationDetailsExtensionsTests
             Postcode = "AB1 2CD",
             CountryIso = "GB",
         };
-        var organisation = StoredOrganisation((address, "CORRESPONDENCE"));
+        var organisation = OrganisationWithAddresses((address, "CORRESPONDENCE"));
         organisation.Name = null;
         organisation.CompaniesHouseNumber = null;
 
@@ -146,7 +150,7 @@ public class OrganisationDetailsExtensionsTests
     public void ToDetailsResponse_WithNoGdsParts_ShouldGiveTypesAndCountryOnly()
     {
         var address = new Address { Id = Guid.CreateVersion7(), CountryIso = "GB" };
-        var organisation = StoredOrganisation((address, "REGISTERED"));
+        var organisation = OrganisationWithAddresses((address, "REGISTERED"));
 
         var json = JsonSerializer.SerializeToElement(organisation.ToDetailsResponse());
 
@@ -157,7 +161,7 @@ public class OrganisationDetailsExtensionsTests
     [Fact]
     public void ToDetailsResponse_WithAnUnspecifiedValidTo_ShouldGiveAUtcOffset()
     {
-        var organisation = StoredOrganisation((StoredAddress("12A High Street"), "REGISTERED"));
+        var organisation = OrganisationWithAddresses((StoredAddress("12A High Street"), "REGISTERED"));
         organisation.ValidTo = new DateTime(2026, 7, 2, 10, 15, 30, DateTimeKind.Unspecified);
 
         var validTo = organisation.ToDetailsResponse().Organisations[0].ValidTo;
@@ -171,7 +175,7 @@ public class OrganisationDetailsExtensionsTests
     {
         var registered = StoredAddress("12A High Street");
         var correspondence = StoredAddress("12 Harbour Road");
-        var organisation = StoredOrganisation((registered, "REGISTERED"), (correspondence, "CORRESPONDENCE"));
+        var organisation = OrganisationWithAddresses((registered, "REGISTERED"), (correspondence, "CORRESPONDENCE"));
         var stamp = new DateTime(2026, 11, 2, 10, 15, 30, DateTimeKind.Utc);
         organisation.ValidFrom = stamp;
         organisation.CreatedAt = stamp;

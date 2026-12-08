@@ -35,7 +35,7 @@ public class GetDetailsTests(ApiWebApplicationFactory factory, ITestOutputHelper
     {
         MockPostgresOrganisationService
             .GetAsync(s_id, Arg.Any<CancellationToken>())
-            .Returns(OrganisationData.StoredOrganisation(s_id, "Acme Waste Ltd"));
+            .Returns(OrganisationData.WithFullDetails(s_id, "Acme Waste Ltd"));
 
         var response = await SendGet(s_id.ToString());
         var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);

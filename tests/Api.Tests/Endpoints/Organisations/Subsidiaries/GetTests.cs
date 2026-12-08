@@ -32,8 +32,8 @@ public class GetTests(ApiWebApplicationFactory factory, ITestOutputHelper output
     public async Task WhenSubsidiariesFound_ShouldBeOk()
     {
         GivenTheServiceReturns([
-            OrganisationData.StoredOrganisation(s_firstId, "Acme Waste Ltd"),
-            OrganisationData.StoredOrganisation(s_secondId, "Beta Recycling Ltd"),
+            OrganisationData.WithFullDetails(s_firstId, "Acme Waste Ltd"),
+            OrganisationData.WithFullDetails(s_secondId, "Beta Recycling Ltd"),
         ]);
 
         var response = await SendGet(s_parentId.ToString(), "rpd");

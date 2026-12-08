@@ -12,7 +12,7 @@ public static class OrganisationData
 
     // ValidFrom, CreatedAt and UpdatedAt are set where a row has them,
     // so the snapshot shows that none of them reaches the response
-    public static Organisation StoredOrganisation(Guid id, string name)
+    public static Organisation WithFullDetails(Guid id, string name)
     {
         var organisationType = new OrganisationType { Id = Guid.NewGuid(), Code = "LTD" };
         var organisation = new Organisation

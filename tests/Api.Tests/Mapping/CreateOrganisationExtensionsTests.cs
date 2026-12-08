@@ -264,7 +264,11 @@ public class CreateOrganisationExtensionsTests
     {
         var shared = StoredAddress("12A High Street");
         var other = StoredAddress("12 Harbour Road");
-        var organisation = StoredOrganisation((shared, "REGISTERED"), (other, "CORRESPONDENCE"), (shared, "PRINCIPAL"));
+        var organisation = OrganisationWithAddresses(
+            (shared, "REGISTERED"),
+            (other, "CORRESPONDENCE"),
+            (shared, "PRINCIPAL")
+        );
 
         var addresses = organisation.ToResponse().Organisation.Addresses;
 
@@ -282,7 +286,7 @@ public class CreateOrganisationExtensionsTests
         var stored = StoredAddress("12A High Street");
         stored.AddressLine2 = "Mill Lane";
         stored.County = "Testshire";
-        var organisation = StoredOrganisation((stored, "REGISTERED"));
+        var organisation = OrganisationWithAddresses((stored, "REGISTERED"));
         organisation.ValidFrom = createdAt;
         organisation.CreatedAt = createdAt;
         organisation.UpdatedAt = createdAt;
@@ -320,7 +324,7 @@ public class CreateOrganisationExtensionsTests
     [Fact]
     public void ToResponse_WithAnUnspecifiedKind_ShouldTreatTheTimestampAsUtc()
     {
-        var organisation = StoredOrganisation((StoredAddress("12A High Street"), "REGISTERED"));
+        var organisation = OrganisationWithAddresses((StoredAddress("12A High Street"), "REGISTERED"));
         organisation.CreatedAt = new DateTime(2026, 11, 2, 10, 15, 30, DateTimeKind.Unspecified);
 
         organisation
@@ -332,7 +336,7 @@ public class CreateOrganisationExtensionsTests
     [Fact]
     public void ToResponse_WithoutTheOrganisationType_ShouldThrow()
     {
-        var organisation = StoredOrganisation((StoredAddress("12A High Street"), "REGISTERED"));
+        var organisation = OrganisationWithAddresses((StoredAddress("12A High Street"), "REGISTERED"));
         organisation.OrganisationType = null;
 
         var act = () => organisation.ToResponse();
@@ -343,7 +347,7 @@ public class CreateOrganisationExtensionsTests
     [Fact]
     public void ToResponse_WhenSerialised_ShouldOmitNullMembers()
     {
-        var organisation = StoredOrganisation((StoredAddress("12 Harbour Road"), "PRINCIPAL"));
+        var organisation = OrganisationWithAddresses((StoredAddress("12 Harbour Road"), "PRINCIPAL"));
         organisation.Name = null;
         organisation.CompaniesHouseNumber = null;
         organisation.TradingName = "Acme";
