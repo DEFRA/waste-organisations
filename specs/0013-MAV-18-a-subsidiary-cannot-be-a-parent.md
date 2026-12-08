@@ -187,7 +187,7 @@ None. The update of Jira story MAV-18 was done on 7 December 2026 (Decisions, "J
 ## Dependencies
 
 - Spec 0010, delivered: the endpoint, the table and the service this changes.
-- MAV-23 (backlog) will set leaver dates as `valid_to`, which the overlap test then reads.
+- MAV-23 (backlog) will set leaver dates as `valid_to`, which the overlap test then reads. It must also decide what a back-dated re-join to the same parent does to a leaver date (Risks).
 
 ## Risks
 
@@ -196,6 +196,7 @@ None. The update of Jira story MAV-18 was done on 7 December 2026 (Decisions, "J
 | Two concurrent requests, one adding C under B and one adding B under A, both pass the checks and store a nested group | Low | Links are written by one consumer processing submissions, as for the circle race of spec 0010; the database cannot express the rule without a trigger; a later story can serialise subsidiary writes per service if it is seen |
 | A back-dated joiner date is refused because of history the caller does not see | Low | The `409` names the reason and, for two of them, the parent whose link overlaps |
 | `HAS_ANOTHER_PARENT` now reads ended rows, so a correction that ends a row on a later date can block a move to a new parent before that date | Low | That row's period really does overlap; MAV-23 decides how leaver dates are corrected |
+| Once MAV-23 stores leaver dates as `valid_to`, re-adding a subsidiary to the same parent with a joiner date before its leaver date ends that record at the joiner date ("Records for the same parent"), so the leaver date moves earlier with no trace of the old one | Low | Until MAV-23, only joiner-date corrections end records; MAV-23 decides whether that is acceptable, or whether such a re-join is refused or records the old leaver date (review of #312, 8 December 2026) |
 | Stored rows that already break the rule stay | Low | Only test environments hold links; the integration fixture clears `subsidiary` each run |
 
 ## Notes
