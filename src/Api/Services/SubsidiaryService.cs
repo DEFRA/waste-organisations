@@ -61,9 +61,10 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
     )
     {
         var requestedIds = subsidiaries.Select(subsidiary => subsidiary.OrganisationId).ToList();
-        var currentLinks = (await FindCurrentLinksAsync(service, requestedIds, cancellationToken)).ToDictionary(link =>
-            link.ChildOrganisationId
-        );
+        var subsidiaryLinks = await FindSubsidiaryLinksAsync(service, requestedIds, cancellationToken);
+        var currentLinks = subsidiaryLinks
+            .Where(link => link.ValidTo == null)
+            .ToDictionary(link => link.ChildOrganisationId);
 
         var ancestorIds = subsidiaries.Any(subsidiary => !currentLinks.ContainsKey(subsidiary.OrganisationId))
             ? await FindAncestorIdsAsync(organisationId, service, cancellationToken)
@@ -244,15 +245,26 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         context.Subsidiaries.AsNoTracking().Where(link => link.Service == service && link.ValidTo == null);
 
     /// <summary>
-    /// The current links in the service of the given subsidiaries, in one query.
-    /// <c>ux_subsidiary_current</c> allows at most one for each subsidiary.
+    /// The links of the service that cover a date: those with no <c>valid_to</c> and those whose
+    /// <c>valid_from</c> is before their <c>valid_to</c>, read untracked.
     /// </summary>
-    protected virtual Task<List<Subsidiary>> FindCurrentLinksAsync(
+    protected IQueryable<Subsidiary> LinksThatCoverADate(string service) =>
+        context
+            .Subsidiaries.AsNoTracking()
+            .Where(link => link.Service == service && (link.ValidTo == null || link.ValidFrom < link.ValidTo));
+
+    /// <summary>
+    /// The links in the service of the given subsidiaries that cover a date, in one query.
+    /// <c>ux_subsidiary_current</c> allows at most one current link for each subsidiary.
+    /// </summary>
+    protected virtual Task<List<Subsidiary>> FindSubsidiaryLinksAsync(
         string service,
         IReadOnlyCollection<Guid> childIds,
         CancellationToken cancellationToken
     ) =>
-        CurrentLinks(service).Where(link => childIds.Contains(link.ChildOrganisationId)).ToListAsync(cancellationToken);
+        LinksThatCoverADate(service)
+            .Where(link => childIds.Contains(link.ChildOrganisationId))
+            .ToListAsync(cancellationToken);
 
     /// <summary>The parent of the current link in the service of one organisation, or null.</summary>
     protected virtual Task<Guid?> FindCurrentParentIdAsync(
