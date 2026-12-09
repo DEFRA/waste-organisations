@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
@@ -1295,11 +1297,17 @@ public class SubsidiaryServiceTests
     public void SubsidiariesOf_ShouldReadOnlyLinksActiveOnTheDate()
     {
         var sql = Subject.SubsidiariesOfSql(ParentId, Service, LondonDate);
-
-        sql.Should().MatchRegex(@"\.valid_from <= @\w+");
-        sql.Should().MatchRegex(@"\.valid_to > @\w+");
+        const string validFromCondition = @"\.valid_from <= (@\w+)";
         // The current-address include has its own valid_to IS NULL, so tie this one to the link's > test
-        sql.Should().MatchRegex(@"\((\w+)\.valid_to IS NULL OR \1\.valid_to > @\w+\)");
+        const string validToCondition = @"\((\w+)\.valid_to IS NULL OR \1\.valid_to > (@\w+)\)";
+        var londonDateText = LondonDate.ToString(CultureInfo.InvariantCulture);
+
+        sql.Should().MatchRegex(validFromCondition);
+        sql.Should().MatchRegex(validToCondition);
+        var validFromParameter = Regex.Match(sql, validFromCondition).Groups[1].Value;
+        var validToParameter = Regex.Match(sql, validToCondition).Groups[2].Value;
+        sql.Should().Contain($"-- {validFromParameter}='{londonDateText}'");
+        sql.Should().Contain($"-- {validToParameter}='{londonDateText}'");
     }
 
     [Fact]
