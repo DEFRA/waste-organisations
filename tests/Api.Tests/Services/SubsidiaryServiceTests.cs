@@ -18,6 +18,7 @@ public class SubsidiaryServiceTests
     private static readonly Guid ParentId = Guid.CreateVersion7();
     private static readonly DateOnly FirstJoinerDate = new(2026, 9, 1);
     private static readonly DateOnly SecondJoinerDate = new(2025, 4, 30);
+    private static readonly DateOnly LondonDate = new(2026, 7, 1);
     private const string ExternalSubsidiaryId = "SUB-0001";
 
     private FakeContext Context { get; } = new();
@@ -1251,6 +1252,25 @@ public class SubsidiaryServiceTests
         Subject.SubsidiariesOfExpression(ParentId, Service).Should().MatchRegex(@"\.OrderBy\((\w+) => \1\.Id\)");
     }
 
+    [Theory]
+    [InlineData(-60, null, true)]
+    [InlineData(0, null, true)]
+    [InlineData(1, null, false)]
+    public void ActiveOn_ShouldFollowTheLinkDates(
+        int validFromDaysAfterLondonDate,
+        int? validToDaysAfterLondonDate,
+        bool active
+    )
+    {
+        var childId = Guid.CreateVersion7();
+        var validFrom = LondonDate.AddDays(validFromDaysAfterLondonDate);
+        var link = validToDaysAfterLondonDate is { } validToDays
+            ? EndedLink(childId, ParentId, validFrom, LondonDate.AddDays(validToDays))
+            : StoredLink(new(childId, validFrom), ParentId);
+
+        TestService.IsActiveOn(link, LondonDate).Should().Be(active);
+    }
+
     [Fact]
     public void SubsidiaryLinks_ShouldReadOnlyRowsOfTheGivenChildren()
     {
@@ -1428,6 +1448,8 @@ public class SubsidiaryServiceTests
 
         /// <summary>The number of parent and subsidiary organisation look-ups.</summary>
         public int OrganisationLookupCount { get; private set; }
+
+        public static bool IsActiveOn(Subsidiary link, DateOnly date) => ActiveOn(date).Compile()(link);
 
         public string LinksThatCoverADateSql(string service) => LinksThatCoverADate(service).ToQueryString();
 

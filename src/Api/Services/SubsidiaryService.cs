@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Data.Postgres;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
@@ -345,6 +346,13 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
     /// </summary>
     protected IQueryable<Subsidiary> ParentAsChildLinks(string service, Guid organisationId) =>
         LinksThatCoverADate(service).Where(link => link.ChildOrganisationId == organisationId);
+
+    /// <summary>
+    /// Whether a link is active on the date: its <c>valid_from</c> is that date or earlier, and its
+    /// <c>valid_to</c> is empty or later than that date (spec 0012, Which links are returned).
+    /// </summary>
+    protected static Expression<Func<Subsidiary, bool>> ActiveOn(DateOnly date) =>
+        link => link.ValidFrom <= date && (link.ValidTo == null || link.ValidTo > date);
 
     /// <summary>
     /// The organisations that have a link with the parent in the service, untracked, each once
