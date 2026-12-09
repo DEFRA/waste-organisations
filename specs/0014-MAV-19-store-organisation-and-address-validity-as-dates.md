@@ -82,8 +82,9 @@ The `<summary>` of each of these three members ends "ISO 8601 extended format wi
 | `src/Api/Dtos/OrganisationResponse.cs`, `OrganisationDetailsResponse.cs` | `DateOnly` members and their summaries |
 | `src/Api/Mapping/CreateOrganisationExtensions.cs` | `ToEntity` takes `validFrom` and sets it on the organisation and every link; `AsUtc` no longer used for validity |
 | `src/Api/Mapping/OrganisationDetailsExtensions.cs` | `AsUtc` removed |
+| `README.md` | A paragraph for `db.changelog-1.7.xml` in "Postgres schema changes", after the one for 1.6 |
 
-No route, request DTO, validator, service registration, NuGet package, Mongo or v1 code changes. `README.md` does not change: it describes no v2 response.
+No route, request DTO, validator, service registration, NuGet package, Mongo or v1 code changes. `README.md` gains only the changelog 1.7 paragraph, as each changelog from 1.3 has one; it describes no v2 response, so nothing else in it changes.
 
 ### Tests
 
