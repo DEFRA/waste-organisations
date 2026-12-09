@@ -2,9 +2,11 @@ using AwesomeAssertions;
 using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Services;
+using Defra.WasteOrganisations.Api.Utils;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using NSubstitute;
 
 namespace Defra.WasteOrganisations.Api.Tests.Services;
 
@@ -1241,7 +1243,7 @@ public class SubsidiaryServiceTests
     [Fact]
     public void SubsidiariesOf_ShouldReadTheParentAndServiceInIdOrder()
     {
-        var sql = Subject.SubsidiariesOfSql(ParentId, Service);
+        var sql = Subject.SubsidiariesOfSql(ParentId, Service, LondonDate);
 
         sql.Should().MatchRegex(@"\.parent_organisation_id = @\w+");
         sql.Should().MatchRegex(@"\.service = @\w+");
@@ -1249,7 +1251,10 @@ public class SubsidiaryServiceTests
         // The collection include orders the SQL by id on its own, so only the query proves the order.
         // This checks the query's shape, not its result: a harmless rewrite of the query, such as
         // moving the OrderBy or renaming its lambda parameter, fails it, and is expected to update it
-        Subject.SubsidiariesOfExpression(ParentId, Service).Should().MatchRegex(@"\.OrderBy\((\w+) => \1\.Id\)");
+        Subject
+            .SubsidiariesOfExpression(ParentId, Service, LondonDate)
+            .Should()
+            .MatchRegex(@"\.OrderBy\((\w+) => \1\.Id\)");
     }
 
     [Theory]
@@ -1417,7 +1422,8 @@ public class SubsidiaryServiceTests
         ) => Entries.Add((logLevel, formatter(state, exception)));
     }
 
-    private sealed class TestService(FakeContext context, RecordingLogger logger) : SubsidiaryService(context, logger)
+    private sealed class TestService(FakeContext context, RecordingLogger logger)
+        : SubsidiaryService(context, logger, LondonClockOn(LondonDate))
     {
         private readonly FakeContext _context = context;
 
@@ -1453,8 +1459,19 @@ public class SubsidiaryServiceTests
         /// <summary>The parent id and service of each subsidiaries look-up, in call order.</summary>
         public List<(Guid ParentId, string Service)> SubsidiaryLookups { get; } = [];
 
+        /// <summary>The date of each subsidiaries look-up, in call order.</summary>
+        public List<DateOnly> SubsidiaryLookupDates { get; } = [];
+
         /// <summary>The number of parent and subsidiary organisation look-ups.</summary>
         public int OrganisationLookupCount { get; private set; }
+
+        private static ILondonClock LondonClockOn(DateOnly date)
+        {
+            var londonClock = Substitute.For<ILondonClock>();
+            londonClock.Today.Returns(date);
+
+            return londonClock;
+        }
 
         public static bool IsActiveOn(Subsidiary link, DateOnly date) => ActiveOn(date).Compile()(link);
 
@@ -1469,11 +1486,11 @@ public class SubsidiaryServiceTests
         public string ParentAsChildLinksSql(string service, Guid organisationId) =>
             ParentAsChildLinks(service, organisationId).ToQueryString();
 
-        public string SubsidiariesOfSql(Guid parentId, string service) =>
-            SubsidiariesOf(parentId, service).ToQueryString();
+        public string SubsidiariesOfSql(Guid parentId, string service, DateOnly date) =>
+            SubsidiariesOf(parentId, service, date).ToQueryString();
 
-        public string SubsidiariesOfExpression(Guid parentId, string service) =>
-            SubsidiariesOf(parentId, service).Expression.ToString();
+        public string SubsidiariesOfExpression(Guid parentId, string service, DateOnly date) =>
+            SubsidiariesOf(parentId, service, date).Expression.ToString();
 
         protected override Task<bool> OrganisationExistsAsync(Guid id, CancellationToken cancellationToken)
         {
@@ -1507,10 +1524,12 @@ public class SubsidiaryServiceTests
         protected override Task<List<Organisation>> FindSubsidiariesAsync(
             Guid parentId,
             string service,
+            DateOnly date,
             CancellationToken cancellationToken
         )
         {
             SubsidiaryLookups.Add((parentId, service));
+            SubsidiaryLookupDates.Add(date);
 
             return Task.FromResult(SubsidiaryOrganisations.ToList());
         }
