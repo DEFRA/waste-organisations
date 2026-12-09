@@ -10,8 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
 
-// The v2 add-subsidiaries for a subsidiary that already has a current link (spec 0010, Tests:
-// Jira Scenarios 4 to 6, 9 and 10, and concurrent requests), against the Compose stack
+// The v2 add-subsidiaries against stored links (spec 0010, Tests: Jira Scenarios 4 to 6, 9 and 10,
+// and concurrent requests; spec 0013, Jira Scenarios 9 to 13), against the Compose stack
 public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
 {
     private const string EarlierDate = "2026-09-01";
@@ -168,9 +168,135 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
 
         conflicts
             .Should()
-            .Equal(new SubsidiaryConflictResponse { OrganisationId = secondId, Reason = "CIRCULAR_RELATIONSHIP" });
+            .Equal(
+                new SubsidiaryConflictResponse
+                {
+                    OrganisationId = secondId,
+                    Reason = "PARENT_IS_SUBSIDIARY",
+                    ParentOrganisationId = secondId,
+                }
+            );
         (await StoredLinksOfParentAsync(firstId)).Should().BeEmpty();
         (await StoredLinksOfChildAsync(secondId)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SubsidiaryAddedUnderASubsidiary_ShouldBeConflictNamingTheParentOfTheParentAndStoreNoRow()
+    {
+        var topId = await CreateOrganisationAsync();
+        var middleId = await CreateOrganisationAsync();
+        var bottomId = await CreateOrganisationAsync();
+        await ShouldAddAsync(topId, Subsidiaries((middleId, EarlierDate)));
+
+        var conflicts = await ShouldConflictAsync(middleId, Subsidiaries((bottomId, EarlierDate)));
+
+        conflicts
+            .Should()
+            .Equal(
+                new SubsidiaryConflictResponse
+                {
+                    OrganisationId = bottomId,
+                    Reason = "PARENT_IS_SUBSIDIARY",
+                    ParentOrganisationId = topId,
+                }
+            );
+        (await StoredLinksOfChildAsync(bottomId)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ParentAddedUnderAnotherParent_ShouldBeConflictWithoutAParentIdAndStoreNoRow()
+    {
+        var parentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        var newParentId = await CreateOrganisationAsync();
+        await ShouldAddAsync(parentId, Subsidiaries((childId, EarlierDate)));
+
+        var conflicts = await ShouldConflictAsync(newParentId, Subsidiaries((parentId, EarlierDate)));
+
+        conflicts
+            .Should()
+            .Equal(
+                new SubsidiaryConflictResponse
+                {
+                    OrganisationId = parentId,
+                    Reason = "SUBSIDIARY_IS_PARENT",
+                    ParentOrganisationId = null,
+                }
+            );
+        (await StoredLinksOfChildAsync(parentId)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SubsidiaryWhoseLinkEndsAfterTheJoinerDate_ShouldBeConflictAndOnTheJoinerDateBeCreated()
+    {
+        var firstParentId = await CreateOrganisationAsync();
+        var secondParentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        await ShouldAddAsync(firstParentId, Subsidiaries((childId, "2026-01-01")));
+        await EndCurrentLinkOfChildAsync(childId, new DateOnly(2026, 3, 1));
+
+        var conflicts = await ShouldConflictAsync(secondParentId, Subsidiaries((childId, "2026-02-01")));
+
+        conflicts
+            .Should()
+            .Equal(
+                new SubsidiaryConflictResponse
+                {
+                    OrganisationId = childId,
+                    Reason = "HAS_ANOTHER_PARENT",
+                    ParentOrganisationId = firstParentId,
+                }
+            );
+        (await StoredLinksOfChildAsync(childId)).Should().ContainSingle();
+
+        var added = await ShouldAddAsync(secondParentId, Subsidiaries((childId, "2026-03-01")));
+
+        added.Should().Equal(Response(childId, new DateOnly(2026, 3, 1), "CREATED"));
+        var links = await StoredLinksOfChildAsync(childId);
+        links.Should().HaveCount(2);
+        ShouldBeTheOnlyCurrentLink(links, secondParentId, new DateOnly(2026, 3, 1));
+    }
+
+    [Fact]
+    public async Task SubsidiaryAddedUnderAParentWhoseLinkEndedOnTheJoinerDate_ShouldBeCreated()
+    {
+        var topId = await CreateOrganisationAsync();
+        var middleId = await CreateOrganisationAsync();
+        var bottomId = await CreateOrganisationAsync();
+        await ShouldAddAsync(topId, Subsidiaries((middleId, "2026-01-01")));
+        await EndCurrentLinkOfChildAsync(middleId, new DateOnly(2026, 3, 1));
+
+        var added = await ShouldAddAsync(middleId, Subsidiaries((bottomId, "2026-03-01")));
+
+        added.Should().Equal(Response(bottomId, new DateOnly(2026, 3, 1), "CREATED"));
+        ShouldBeTheOnlyCurrentLink(await StoredLinksOfChildAsync(bottomId), middleId, new DateOnly(2026, 3, 1));
+    }
+
+    [Fact]
+    public async Task JoinerDateCorrectedLaterThenEarlier_ShouldLeaveNoTwoRecordsOnTheSameDate()
+    {
+        var parentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        var correctedJoinerDate = new DateOnly(2026, 9, 15);
+
+        var created = await ShouldAddAsync(parentId, Subsidiaries((childId, EarlierDate)));
+        var movedLater = await ShouldAddAsync(parentId, Subsidiaries((childId, LaterDate)));
+        var movedEarlier = await ShouldAddAsync(parentId, Subsidiaries((childId, "2026-09-15")));
+
+        created.Should().Equal(Response(childId, EarlierJoinerDate, "CREATED"));
+        movedLater.Should().Equal(Response(childId, LaterJoinerDate, "UPDATED"));
+        movedEarlier.Should().Equal(Response(childId, correctedJoinerDate, "UPDATED"));
+        var links = await StoredLinksOfChildAsync(childId);
+        links.Should().OnlyContain(link => link.ParentOrganisationId == parentId);
+        links
+            .OrderBy(link => link.ValidFrom)
+            .Select(link => (link.ValidFrom, link.ValidTo))
+            .Should()
+            .Equal(
+                (EarlierJoinerDate, correctedJoinerDate),
+                (correctedJoinerDate, (DateOnly?)null),
+                (LaterJoinerDate, LaterJoinerDate)
+            );
     }
 
     [Fact]
