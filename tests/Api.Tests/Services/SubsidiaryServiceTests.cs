@@ -1256,6 +1256,13 @@ public class SubsidiaryServiceTests
     [InlineData(-60, null, true)]
     [InlineData(0, null, true)]
     [InlineData(1, null, false)]
+    [InlineData(-60, 1, true)]
+    [InlineData(0, 1, true)]
+    [InlineData(-60, 0, false)]
+    [InlineData(-60, -1, false)]
+    [InlineData(-10, -10, false)]
+    [InlineData(0, 0, false)]
+    [InlineData(10, 10, false)]
     public void ActiveOn_ShouldFollowTheLinkDates(
         int validFromDaysAfterLondonDate,
         int? validToDaysAfterLondonDate,
