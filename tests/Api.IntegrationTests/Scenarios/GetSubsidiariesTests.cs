@@ -97,6 +97,33 @@ public class GetSubsidiariesTests : AddSubsidiariesTestBase
     }
 
     [Fact]
+    public async Task LinkWithAValidTo_ShouldBeListedOnlyWhenItIsInTheFuture()
+    {
+        var parentId = await CreateOrganisationAsync();
+        var endedId = await CreateOrganisationAsync();
+        var endingId = await CreateOrganisationAsync();
+        await StoreLinkAsync(parentId, endedId, DaysFromToday(-60), DaysFromToday(-10));
+        await StoreLinkAsync(parentId, endingId, DaysFromToday(-60), DaysFromToday(10));
+
+        var subsidiaries = await ShouldGetSubsidiariesAsync(parentId);
+
+        subsidiaries.Select(subsidiary => subsidiary.Id).Should().Equal(endingId);
+    }
+
+    [Fact]
+    public async Task ParentWhoseOnlyLinkIsNotActive_ShouldBeOkWithAnEmptyList()
+    {
+        var parentId = await CreateOrganisationAsync();
+        await StoreLinkAsync(parentId, await CreateOrganisationAsync(), DaysFromToday(-60), DaysFromToday(-10));
+
+        var response = await GetSubsidiariesAsync(parentId);
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, content);
+        content.Should().Be("""{"subsidiaries":[]}""");
+    }
+
+    [Fact]
     public async Task ParentWithNoLink_ShouldBeOkWithAnEmptyList()
     {
         var parentId = await CreateOrganisationAsync();
@@ -236,8 +263,14 @@ public class GetSubsidiariesTests : AddSubsidiariesTestBase
         response.StatusCode.Should().Be(HttpStatusCode.Created, content);
     }
 
-    // Stored directly, since spec 0013 makes the add refuse a link under a subsidiary (spec 0012, Decisions)
-    private static async Task StoreLinkAsync(Guid parentId, Guid childId)
+    // Stored directly, since spec 0013 makes the add refuse a link under a subsidiary (spec 0012, Decisions),
+    // and the add cannot store a valid_to with no replacement
+    private static async Task StoreLinkAsync(
+        Guid parentId,
+        Guid childId,
+        DateOnly? validFrom = null,
+        DateOnly? validTo = null
+    )
     {
         await using var provider = BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -249,7 +282,8 @@ public class GetSubsidiariesTests : AddSubsidiariesTestBase
                 ParentOrganisationId = parentId,
                 ChildOrganisationId = childId,
                 Service = WasteServiceCodes.Rpd,
-                ValidFrom = DateOnly.Parse(FirstJoinerDate, CultureInfo.InvariantCulture),
+                ValidFrom = validFrom ?? DateOnly.Parse(FirstJoinerDate, CultureInfo.InvariantCulture),
+                ValidTo = validTo,
             }
         );
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
