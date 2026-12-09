@@ -191,6 +191,66 @@ public class OrganisationSchemaTests : IntegrationTestBase
         await ShouldViolateAsync(save, "ck_organisation_address_valid_to");
     }
 
+    [Theory]
+    [InlineData("organisation")]
+    [InlineData("organisation_address")]
+    public async Task ValidityColumns_AreDates(string table)
+    {
+        await using var provider = BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<PostgresDbContext>();
+
+        var columnTypes = await context
+            .Database.SqlQuery<string>(
+                $"SELECT column_name || ' ' || data_type AS \"Value\" FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = {table} AND column_name IN ('valid_from', 'valid_to')"
+            )
+            .ToListAsync(TestContext.Current.CancellationToken);
+
+        columnTypes.Should().BeEquivalentTo("valid_from date", "valid_to date");
+    }
+
+    // ck_organisation_valid_to is valid_to >= valid_from, so a row may end on the date it starts
+    [Fact]
+    public async Task Organisation_WithValidToEqualToValidFrom_IsAccepted()
+    {
+        await using var provider = BuildServiceProvider();
+        var organisation = NewOrganisation(CompaniesHouseNumbers.Generate());
+        organisation.ValidTo = organisation.ValidFrom;
+
+        var save = () => SaveOrganisationAsync(provider, organisation);
+        await save.Should().NotThrowAsync();
+    }
+
+    // ck_organisation_address_valid_to is valid_to >= valid_from, so a link may end on the date it starts
+    [Fact]
+    public async Task OrganisationAddress_WithValidToEqualToValidFrom_IsAccepted()
+    {
+        await using var provider = BuildServiceProvider();
+        var registeredId = await UsageTypeIdAsync(provider, "REGISTERED");
+        var organisation = NewOrganisation(CompaniesHouseNumbers.Generate());
+        await SaveOrganisationAsync(provider, organisation);
+
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<PostgresDbContext>();
+        var organisationAddress = NewOrganisationAddress(organisation.Id, registeredId, "1 High Street");
+        organisationAddress.ValidTo = organisationAddress.ValidFrom;
+        context.OrganisationAddresses.Add(organisationAddress);
+
+        var save = async () => await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await save.Should().NotThrowAsync();
+    }
+
+    [Fact]
+    public async Task Organisation_WithValidToBeforeValidFrom_IsRejectedByCheckConstraint()
+    {
+        await using var provider = BuildServiceProvider();
+        var organisation = NewOrganisation(CompaniesHouseNumbers.Generate());
+        organisation.ValidTo = organisation.ValidFrom.AddDays(-1);
+
+        var save = () => SaveOrganisationAsync(provider, organisation);
+        await ShouldViolateAsync(save, "ck_organisation_valid_to");
+    }
+
     // The organisation_type_id foreign key rejects an organisation whose type is not a seeded row
     [Fact]
     public async Task Organisation_WithUnknownOrganisationType_IsRejectedByForeignKey()
