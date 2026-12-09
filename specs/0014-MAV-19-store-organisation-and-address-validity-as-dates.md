@@ -32,10 +32,10 @@ Who benefits: the team, which reasons about one kind of validity; and Manage Acc
 
 A new `changelog/db.changelog-1.7.xml`, included at the end of `db.changelog.xml`, with these changesets in this order:
 
-1. Drop `ck_organisation_valid_to` and `ck_organisation_address_valid_to`.
+1. Drop `ck_organisation_valid_to` and `ck_organisation_address_valid_to`. Rollback: add both again as in changelog 1.1, `valid_to IS NULL OR valid_to > valid_from`; it runs last, once the columns are `timestamptz` again.
 2. Change `organisation.valid_from` and `valid_to` to `date`, converting each value to its date in London: `USING (valid_from AT TIME ZONE 'Europe/London')::date`, and the same for `valid_to`. Rollback: back to `timestamptz` as midnight in London, `USING (valid_from::timestamp AT TIME ZONE 'Europe/London')`.
 3. The same for `organisation_address`.
-4. Add both checks again as `valid_to IS NULL OR valid_to >= valid_from`, as `ck_subsidiary_valid_to` does. Rollback: back to `>`.
+4. Add both checks again as `valid_to IS NULL OR valid_to >= valid_from`, as `ck_subsidiary_valid_to` does. Rollback: drop both; changeset 1's rollback adds the `>` checks again.
 5. Tag `v1.7.0`.
 
 The time zone is named in each expression, so the database session's own time zone never decides a date. `ux_organisation_address_current` and the `NOT NULL` on `valid_from` are unchanged.
@@ -46,7 +46,7 @@ A row with `valid_from = valid_to` covers no date, as on `subsidiary` (spec 0013
 
 - `IValidFrom.ValidFrom` becomes `DateOnly`; `Organisation` and `OrganisationAddress` get `DateOnly ValidFrom` and `DateOnly? ValidTo`. Their configurations keep the column names; Npgsql maps `DateOnly` to `date`.
 - `TimestampInterceptor` takes `ILondonClock` as well as `TimeProvider`. On insert it sets an unset `ValidFrom` (`default(DateOnly)`) to `ILondonClock.Today`, read once per save. `CreatedAt` and `UpdatedAt` stay `GetUtcNowWithoutMicroseconds()`. Its summary says that validity is the date in London and audit the UTC instant (this spec).
-- `AddPostgres` registers `ILondonClock` with `TryAddSingleton<ILondonClock, LondonClock>()`, beside `TimeProvider`, so a bare service collection, as in the integration tests, can build the interceptor. It is registered once: the registration in `Program.cs` is removed if `AddPostgres` now covers it, and the start-up resolve of spec 0012 stays.
+- `AddPostgres` registers `ILondonClock` with `TryAddSingleton<ILondonClock, LondonClock>()`, beside `TimeProvider`, so a bare service collection, as in the integration tests, can build the interceptor. It is registered once: the `AddSingleton<ILondonClock, LondonClock>()` in `Program.cs` is removed, since it would add a second registration, and the start-up resolve of spec 0012 stays.
 - `PostgresOrganisationService` keeps its reset to `default` before the retry; its comment says that the retried save sets the date again, not that three instants match.
 
 ### API contract
@@ -59,20 +59,23 @@ A row with `valid_from = valid_to` covers no date, as on `subsidiary` (spec 0013
 
 `OrganisationResponse.ValidFrom` becomes `required DateOnly`, and both `ValidTo` members `DateOnly?`. The two private `AsUtc` helpers are deleted and the mappings copy the values. `createdAt` and `updatedAt` are unchanged.
 
+The `<summary>` of each of these three members ends "ISO 8601 extended format with offset", and the OpenAPI document gives it as the member's `description`. That sentence becomes "A calendar date in the form `YYYY-MM-DD`.", and "When" becomes "The date": `OrganisationResponse.ValidFrom` reads "The date this version of the organisation became valid. A calendar date in the form `YYYY-MM-DD`.", and both `ValidTo` members read "The date this version of the organisation stopped being valid; absent while it is current. A calendar date in the form `YYYY-MM-DD`."
+
 ### OpenAPI
 
-`/openapi/v2.json`: `validFrom` and `validTo` of `OrganisationResponse`, and `validTo` of `OrganisationDetailsResponse`, change from `format: date-time` to `format: date`, as `joinerDate` already is. `OpenApiTests.OpenApiV2_VerifyAsExpected` is re-verified after its diff is read and shows only those changes. `/openapi/v1.json` does not change.
+`/openapi/v2.json`: `validFrom` and `validTo` of `OrganisationResponse`, and `validTo` of `OrganisationDetailsResponse`, change from `format: date-time` to `format: date`, as `joinerDate` already is, and their `description` becomes the summary given in "API contract". `OpenApiTests.OpenApiV2_VerifyAsExpected` is re-verified after its diff is read and shows only those `format` and `description` changes. `/openapi/v1.json` does not change.
 
 ### Code layout
 
 | Path | Change |
 |---|---|
 | `changelog/db.changelog-1.7.xml`, `changelog/db.changelog.xml` | New: the changesets of "Schema"; included last |
+| `tests/Api.IntegrationTests/Scenarios/DatabaseChangelogTests.cs` | The `v1.7.0` tag |
 | `src/Api/Data/Postgres/Entities/IValidFrom.cs`, `Organisation.cs`, `OrganisationAddress.cs` | `DateOnly ValidFrom`, `DateOnly? ValidTo` |
 | `src/Api/Data/Postgres/TimestampInterceptor.cs` | `ILondonClock`; `ValidFrom` from `Today` |
 | `src/Api/Data/PostgresServiceCollectionExtensions.cs`, `src/Api/Program.cs` | `ILondonClock` registered once, in `AddPostgres` |
 | `src/Api/Services/PostgresOrganisationService.cs` | The retry comment |
-| `src/Api/Dtos/OrganisationResponse.cs`, `OrganisationDetailsResponse.cs` | `DateOnly` members |
+| `src/Api/Dtos/OrganisationResponse.cs`, `OrganisationDetailsResponse.cs` | `DateOnly` members and their summaries |
 | `src/Api/Mapping/CreateOrganisationExtensions.cs`, `OrganisationDetailsExtensions.cs` | `AsUtc` removed |
 
 No endpoint, request DTO, validator, NuGet package, Mongo or v1 code changes. `README.md` does not change: it describes no v2 response.
@@ -89,6 +92,8 @@ No endpoint, request DTO, validator, NuGet package, Mongo or v1 code changes. `R
 | `Api.Tests` (`Data/PostgresDbContextModelTests.cs`) | `Organisation` and `OrganisationAddress` map `ValidFrom` and `ValidTo` as `date`, as `Subsidiary_ShouldMapValidFromAndValidToAsDates` does |
 | `Api.IntegrationTests` (`Scenarios/OrganisationSchemaTests.cs`) | Against Postgres, for each table: the two columns are `date`; a row with `valid_to = valid_from` is stored; a row with `valid_to` before `valid_from` is refused by its check |
 | `Api.IntegrationTests` (`Scenarios/CreateOrganisationTests.cs`) | One case for the wiring: a created organisation and each of its `organisation_address` rows have `valid_from` equal to today in London and no `valid_to`; the `201` body's `validFrom` is the same date. The snapshot is re-verified |
+| `Api.IntegrationTests` (`Scenarios/DatabaseChangelogTests.cs`) | `DatabaseChangelog_ShouldHoldTag` gains `[InlineData("v1.7.0")]`, and its comment a line for 1.7: validity of `organisation` and `organisation_address` as dates |
+| Existing tests whose assertions change | Each assertion below rested on validity being the same instant as `created_at`, or on the `>` check, and changes as stated. `Api.Tests` `Services/PostgresOrganisationServiceTests.cs`: `CreateAsync_WhenRetrying_ShouldUnsetValidFromSoTheThreeTimestampsMatchAgain` is renamed for the retried save setting the date again, and its fake context records and stamps `DateOnly` values. `Api.IntegrationTests` `Services/PostgresOrganisationServiceTests.cs`, the retry: instead of `CreatedAt` and `UpdatedAt` equal to `ValidFrom`, the organisation's `ValidFrom` is today in London and its link's `ValidFrom` equals it. `Scenarios/CreateOrganisationTests.cs`: instead of `createdAt` and `updatedAt` equal to `validFrom` and `validFrom` after the request's start, `validFrom` is today in London; the stored `valid_from` equals the response's date, not its `UtcDateTime`. `Scenarios/GetOrganisationDetailsTests.cs`: `OrganisationWithValidTo_ShouldStillBeReturned` compares `validTo` as a date and drops its offset check; `End()` sets `valid_to` to the link's `valid_from`, which the `>=` check allows, and its comment says so. `Scenarios/OrganisationSchemaTests.cs`: the `DateTimeKind.Utc` checks are dropped, and the ended link's `valid_to` is a date no earlier than its `valid_from` |
 | `Api.IntegrationTests` (other existing tests) | Pass with only the date types changed where they build or read these rows |
 | `Api.V1.Tests` | No test or snapshot changes; every test passes as it is |
 
@@ -108,8 +113,8 @@ One pull request: the changeset, the entities, the interceptor and the response 
 - [ ] 4. A `ValidFrom` already set on an entity is kept on insert, and an update changes neither `valid_from` nor `created_at`.
 - [ ] 5. The `201` of v2 `POST /organisations` gives `validFrom` as `YYYY-MM-DD`, the date stored for the organisation, and no `validTo` when it is null; the request still cannot set either.
 - [ ] 6. v2 `GET /organisations/{id}` and the items of v2 `GET /organisations/{id}/subsidiaries/{service}` give `validTo` as `YYYY-MM-DD` when it is set and omit it when it is null.
-- [ ] 7. `/openapi/v2.json` shows `format: date` for `validFrom` and `validTo` of `OrganisationResponse` and for `validTo` of `OrganisationDetailsResponse`, with no other change.
-- [ ] 8. Every other behaviour is unchanged: the existing tests pass with only their date types changed, including the retry after a `ux_address_values` violation; `/openapi/v1.json` is unchanged; `Api.V1.Tests` passes with no test or snapshot changed; no published changeset is edited; no NuGet package is added; the full gate passes.
+- [ ] 7. `/openapi/v2.json` shows `format: date` for `validFrom` and `validTo` of `OrganisationResponse` and for `validTo` of `OrganisationDetailsResponse`, each described as a calendar date in the form `YYYY-MM-DD`, with no other change.
+- [ ] 8. Every other behaviour is unchanged: the existing tests pass, changed only in their date types and in the assertions listed in Tests, "Existing tests whose assertions change", including the retry after a `ux_address_values` violation; `/openapi/v1.json` is unchanged; `Api.V1.Tests` passes with no test or snapshot changed; no published changeset is edited; no NuGet package is added; the full gate passes.
 
 ## Out of Scope
 
