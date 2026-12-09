@@ -3,14 +3,14 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 
-public class OrganisationAddress : IValidFrom, ITimestamped
+public class OrganisationAddress : ITimestamped
 {
     public Guid Id { get; set; }
     public Guid OrganisationId { get; set; }
     public Guid AddressId { get; set; }
     public Guid UsageTypeId { get; set; }
-    public DateTime ValidFrom { get; set; }
-    public DateTime? ValidTo { get; set; }
+    public required DateOnly ValidFrom { get; set; }
+    public DateOnly? ValidTo { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 
