@@ -1,3 +1,5 @@
+using System.Data;
+using System.Data.Common;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
@@ -6,6 +8,7 @@ using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Services;
 using Defra.WasteOrganisations.Api.Utils;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using NSubstitute;
@@ -1311,6 +1314,26 @@ public class SubsidiaryServiceTests
     }
 
     [Fact]
+    public async Task FindSubsidiariesAsync_ShouldRunTheSubsidiariesOfQueryForTheDate()
+    {
+        var commands = new RecordingCommandInterceptor();
+        await using var context = new PostgresDbContext(
+            new DbContextOptionsBuilder<PostgresDbContext>()
+                .UseNpgsql("Host=127.0.0.1;Database=waste_organisations")
+                .AddInterceptors(new NoOpenConnectionInterceptor(), commands)
+                .Options
+        );
+        var service = new QueryService(context);
+
+        var subsidiaries = await service.FindAsync(ParentId, Service, LondonDate);
+
+        subsidiaries.Should().BeEmpty();
+        var command = commands.Commands.Should().ContainSingle().Subject;
+        command.Sql.Should().Contain("valid_from <=").And.Contain("valid_to >");
+        command.Parameters.Should().Contain(ParentId).And.Contain(Service).And.Contain(LondonDate);
+    }
+
+    [Fact]
     public void SubsidiaryLinks_ShouldReadOnlyRowsOfTheGivenChildren()
     {
         var sql = Subject.SubsidiaryLinksSql(Service, [Guid.CreateVersion7()]);
@@ -1405,6 +1428,50 @@ public class SubsidiaryServiceTests
             "An error occurred while saving the entity changes.",
             new PostgresException("Failed", "ERROR", "ERROR", sqlState, constraintName: constraintName)
         );
+
+    // Runs the real look-up: the connection is never opened and each command reads no rows, so the
+    // query EF Core builds can be checked without a database
+    private sealed class QueryService(PostgresDbContext context)
+        : SubsidiaryService(context, Substitute.For<ILogger<SubsidiaryService>>(), Substitute.For<ILondonClock>())
+    {
+        public Task<List<Organisation>> FindAsync(Guid parentId, string service, DateOnly date) =>
+            FindSubsidiariesAsync(parentId, service, date, TestContext.Current.CancellationToken);
+    }
+
+    private sealed class NoOpenConnectionInterceptor : DbConnectionInterceptor
+    {
+        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(
+            DbConnection connection,
+            ConnectionEventData eventData,
+            InterceptionResult result,
+            CancellationToken cancellationToken = default
+        ) => ValueTask.FromResult(InterceptionResult.Suppress());
+    }
+
+    private sealed class RecordingCommandInterceptor : DbCommandInterceptor
+    {
+        /// <summary>The SQL and parameter values of each command, in call order.</summary>
+        public List<(string Sql, List<object?> Parameters)> Commands { get; } = [];
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default
+        )
+        {
+            Commands.Add(
+                (
+                    command.CommandText,
+                    command.Parameters.Cast<DbParameter>().Select(parameter => parameter.Value).ToList()
+                )
+            );
+
+            return ValueTask.FromResult(
+                InterceptionResult<DbDataReader>.SuppressWithResult(new DataTable().CreateDataReader())
+            );
+        }
+    }
 
     private sealed class FakeContext()
         : PostgresDbContext(
