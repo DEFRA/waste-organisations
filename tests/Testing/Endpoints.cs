@@ -47,5 +47,7 @@ public static class Endpoints
             RegistrationsPut(id, type, registrationYear);
 
         public static string SubsidiariesPost(string id, string service) => $"{Get(id)}/subsidiaries/{service}";
+
+        public static string SubsidiariesGet(string id, string service) => SubsidiariesPost(id, service);
     }
 }

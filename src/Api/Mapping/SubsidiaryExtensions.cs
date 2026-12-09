@@ -1,6 +1,7 @@
 using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Extensions;
 using Defra.WasteOrganisations.Api.Services;
+using Organisation = Defra.WasteOrganisations.Api.Data.Postgres.Entities.Organisation;
 
 // ReSharper disable ConvertToExtensionBlock
 
@@ -8,7 +9,8 @@ namespace Defra.WasteOrganisations.Api.Mapping;
 
 /// <summary>
 /// Maps a validated add-subsidiaries request to the items of
-/// <see cref="ISubsidiaryService.AddAsync"/>, and its results to the response and the errors.
+/// <see cref="ISubsidiaryService.AddAsync"/>, and its results to the response and the errors. Maps
+/// the organisations of <see cref="ISubsidiaryService.GetAsync"/> to the subsidiaries response.
 /// </summary>
 public static class SubsidiaryExtensions
 {
@@ -83,6 +85,13 @@ public static class SubsidiaryExtensions
                 _ => OrganisationNotFoundMessages
             );
     }
+
+    /// <summary>
+    /// Builds the subsidiaries response: <see cref="OrganisationDetailsExtensions.ToDetailsItem"/> of
+    /// each organisation, in the order given.
+    /// </summary>
+    public static GetSubsidiariesResponse ToSubsidiariesResponse(this IReadOnlyList<Organisation> organisations) =>
+        new() { Subsidiaries = organisations.Select(organisation => organisation.ToDetailsItem()).ToArray() };
 
     private static readonly string[] OrganisationNotFoundMessages = ["No organisation has this id."];
 

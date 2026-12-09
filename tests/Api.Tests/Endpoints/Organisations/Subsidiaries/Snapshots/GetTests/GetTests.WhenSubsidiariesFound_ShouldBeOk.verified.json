@@ -1,0 +1,64 @@
+﻿{
+  "subsidiaries": [
+    {
+      "id": "0199c0f6-1f7a-7c8e-9f3a-5b2d8c4e7a10",
+      "name": "Acme Waste Ltd",
+      "tradingName": "Acme",
+      "companiesHouseNumber": "12345678",
+      "regulatorNation": "GB-ENG",
+      "organisationType": "LTD",
+      "addresses": [
+        {
+          "addressTypes": [
+            "REGISTERED",
+            "PRINCIPAL"
+          ],
+          "addressLine1": "Unit 4, Mill House",
+          "addressLine2": "12A High Street",
+          "townOrCity": "Testville",
+          "county": "Testshire",
+          "postcode": "AB1 2CD",
+          "countryIso": "GB"
+        },
+        {
+          "addressTypes": [
+            "CORRESPONDENCE"
+          ],
+          "addressLine1": "12 Harbour Road",
+          "townOrCity": "Hong Kong",
+          "countryIso": "HK"
+        }
+      ]
+    },
+    {
+      "id": "0199c0f6-2a3b-7d4e-8f5a-6c7d8e9f0a1b",
+      "name": "Beta Recycling Ltd",
+      "tradingName": "Acme",
+      "companiesHouseNumber": "12345678",
+      "regulatorNation": "GB-ENG",
+      "organisationType": "LTD",
+      "addresses": [
+        {
+          "addressTypes": [
+            "REGISTERED",
+            "PRINCIPAL"
+          ],
+          "addressLine1": "Unit 4, Mill House",
+          "addressLine2": "12A High Street",
+          "townOrCity": "Testville",
+          "county": "Testshire",
+          "postcode": "AB1 2CD",
+          "countryIso": "GB"
+        },
+        {
+          "addressTypes": [
+            "CORRESPONDENCE"
+          ],
+          "addressLine1": "12 Harbour Road",
+          "townOrCity": "Hong Kong",
+          "countryIso": "HK"
+        }
+      ]
+    }
+  ]
+}

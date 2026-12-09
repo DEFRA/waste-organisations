@@ -11,9 +11,12 @@ namespace Defra.WasteOrganisations.Api.Endpoints.Organisations.Subsidiaries;
 
 /// <summary>
 /// Adds to the <c>POST /organisations/{id}/subsidiaries/{service}</c> schemas what the OpenAPI
-/// package cannot read from the DTOs and the route: the formats of the members bound as strings,
-/// the <c>minItems</c> of <c>subsidiaries</c>, and the values of <c>status</c>, of the <c>reason</c>
-/// of a <c>409</c> item and of the <c>service</c> path parameter (spec 0010).
+/// package cannot read from the DTOs: the formats of the members bound as strings, the
+/// <c>minItems</c> of <c>subsidiaries</c>, and the values of <c>status</c> and of the <c>reason</c>
+/// of a <c>409</c> item (spec 0010).
+/// It also gives the <c>service</c> values to every path parameter on the <c>wasteService</c>
+/// constraint, such as that of <c>GET /organisations/{id}/subsidiaries/{service}</c>
+/// (spec 0012, OpenAPI).
 /// </summary>
 public class AddSubsidiariesSchemaTransformer : IOpenApiSchemaTransformer
 {

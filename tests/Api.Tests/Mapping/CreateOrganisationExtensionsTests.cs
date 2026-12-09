@@ -1,10 +1,9 @@
 using System.Text.Json;
 using AwesomeAssertions;
-using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Mapping;
+using static Defra.WasteOrganisations.Api.Tests.Mapping.StoredOrganisations;
 using Address = Defra.WasteOrganisations.Api.Data.Postgres.Entities.Address;
-using Organisation = Defra.WasteOrganisations.Api.Data.Postgres.Entities.Organisation;
 
 namespace Defra.WasteOrganisations.Api.Tests.Mapping;
 
@@ -265,7 +264,11 @@ public class CreateOrganisationExtensionsTests
     {
         var shared = StoredAddress("12A High Street");
         var other = StoredAddress("12 Harbour Road");
-        var organisation = StoredOrganisation((shared, "REGISTERED"), (other, "CORRESPONDENCE"), (shared, "PRINCIPAL"));
+        var organisation = OrganisationWithAddresses(
+            (shared, "REGISTERED"),
+            (other, "CORRESPONDENCE"),
+            (shared, "PRINCIPAL")
+        );
 
         var addresses = organisation.ToResponse().Organisation.Addresses;
 
@@ -283,7 +286,7 @@ public class CreateOrganisationExtensionsTests
         var stored = StoredAddress("12A High Street");
         stored.AddressLine2 = "Mill Lane";
         stored.County = "Testshire";
-        var organisation = StoredOrganisation((stored, "REGISTERED"));
+        var organisation = OrganisationWithAddresses((stored, "REGISTERED"));
         organisation.ValidFrom = createdAt;
         organisation.CreatedAt = createdAt;
         organisation.UpdatedAt = createdAt;
@@ -321,7 +324,7 @@ public class CreateOrganisationExtensionsTests
     [Fact]
     public void ToResponse_WithAnUnspecifiedKind_ShouldTreatTheTimestampAsUtc()
     {
-        var organisation = StoredOrganisation((StoredAddress("12A High Street"), "REGISTERED"));
+        var organisation = OrganisationWithAddresses((StoredAddress("12A High Street"), "REGISTERED"));
         organisation.CreatedAt = new DateTime(2026, 11, 2, 10, 15, 30, DateTimeKind.Unspecified);
 
         organisation
@@ -333,7 +336,7 @@ public class CreateOrganisationExtensionsTests
     [Fact]
     public void ToResponse_WithoutTheOrganisationType_ShouldThrow()
     {
-        var organisation = StoredOrganisation((StoredAddress("12A High Street"), "REGISTERED"));
+        var organisation = OrganisationWithAddresses((StoredAddress("12A High Street"), "REGISTERED"));
         organisation.OrganisationType = null;
 
         var act = () => organisation.ToResponse();
@@ -344,7 +347,7 @@ public class CreateOrganisationExtensionsTests
     [Fact]
     public void ToResponse_WhenSerialised_ShouldOmitNullMembers()
     {
-        var organisation = StoredOrganisation((StoredAddress("12 Harbour Road"), "PRINCIPAL"));
+        var organisation = OrganisationWithAddresses((StoredAddress("12 Harbour Road"), "PRINCIPAL"));
         organisation.Name = null;
         organisation.CompaniesHouseNumber = null;
         organisation.TradingName = "Acme";
@@ -387,41 +390,4 @@ public class CreateOrganisationExtensionsTests
             Postcode = "AB1 2CD",
             CountryIso = "GB",
         };
-
-    private static Address StoredAddress(string addressLine1) =>
-        new()
-        {
-            Id = Guid.CreateVersion7(),
-            AddressLine1 = addressLine1,
-            TownOrCity = "Testville",
-            Postcode = "AB1 2CD",
-            CountryIso = "GB",
-        };
-
-    private static Organisation StoredOrganisation(params (Address Address, string UsageType)[] links)
-    {
-        var organisation = new Organisation
-        {
-            Id = Guid.CreateVersion7(),
-            Name = "Acme Waste Ltd",
-            CompaniesHouseNumber = "12345678",
-            RegulatorNation = "GB-ENG",
-            OrganisationTypeId = OrganisationTypeId,
-            OrganisationType = new OrganisationType { Id = OrganisationTypeId, Code = "LTD" },
-        };
-
-        foreach (var (address, usageType) in links)
-            organisation.Addresses.Add(
-                new OrganisationAddress
-                {
-                    Id = Guid.CreateVersion7(),
-                    Organisation = organisation,
-                    Address = address,
-                    AddressId = address.Id,
-                    UsageType = new AddressUsageType { Id = Guid.NewGuid(), Name = usageType },
-                }
-            );
-
-        return organisation;
-    }
 }

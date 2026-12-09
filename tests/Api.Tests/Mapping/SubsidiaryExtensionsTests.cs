@@ -4,6 +4,8 @@ using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Mapping;
 using Defra.WasteOrganisations.Api.Services;
+using static Defra.WasteOrganisations.Api.Tests.Mapping.StoredOrganisations;
+using Organisation = Defra.WasteOrganisations.Api.Data.Postgres.Entities.Organisation;
 
 namespace Defra.WasteOrganisations.Api.Tests.Mapping;
 
@@ -202,6 +204,49 @@ public class SubsidiaryExtensionsTests
         var item = json[0];
         item.GetProperty("parentOrganisationId").GetString().Should().Be(SecondId.ToString());
         item.GetProperty("reason").GetString().Should().Be("HAS_ANOTHER_PARENT");
+    }
+
+    [Fact]
+    public void ToSubsidiariesResponse_ShouldKeepTheOrderGiven()
+    {
+        var second = OrganisationWithAddresses((StoredAddress("12 Harbour Road"), "REGISTERED"));
+        var first = OrganisationWithAddresses((StoredAddress("12A High Street"), "REGISTERED"));
+        second.Id = SecondId;
+        first.Id = FirstId;
+
+        var response = new[] { second, first }.ToSubsidiariesResponse();
+
+        response.Subsidiaries.Select(item => item.Id).Should().Equal(SecondId, FirstId);
+    }
+
+    [Fact]
+    public void ToSubsidiariesResponse_WithNoOrganisations_ShouldGiveAnEmptyArray()
+    {
+        var response = Array.Empty<Organisation>().ToSubsidiariesResponse();
+
+        response.Subsidiaries.Should().NotBeNull().And.BeEmpty();
+    }
+
+    [Fact]
+    public void ToSubsidiariesResponse_ShouldGiveTheDetailsItemOfEachOrganisation()
+    {
+        var shared = StoredAddress("12A High Street");
+        var withTwoAddresses = OrganisationWithAddresses(
+            (shared, "REGISTERED"),
+            (StoredAddress("12 Harbour Road"), "CORRESPONDENCE"),
+            (shared, "PRINCIPAL")
+        );
+        withTwoAddresses.TradingName = "Acme";
+        var withNoAddress = OrganisationWithAddresses();
+        withNoAddress.Name = "Other Waste Ltd";
+        withNoAddress.ValidTo = new DateTime(2026, 7, 2, 10, 15, 30, DateTimeKind.Utc);
+        var organisations = new[] { withTwoAddresses, withNoAddress };
+
+        var response = organisations.ToSubsidiariesResponse();
+
+        response.Subsidiaries.Should().HaveCount(2);
+        response.Subsidiaries[0].Should().BeEquivalentTo(withTwoAddresses.ToDetailsItem());
+        response.Subsidiaries[1].Should().BeEquivalentTo(withNoAddress.ToDetailsItem());
     }
 
     private static AddSubsidiariesRequest Request(params (string OrganisationId, string JoinerDate)[] items) =>
