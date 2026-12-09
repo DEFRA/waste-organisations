@@ -5,7 +5,7 @@
     "companiesHouseNumber": "12345678",
     "regulatorNation": "GB-ENG",
     "organisationType": "LTD",
-    "validFrom": "DateTimeOffset_1",
+    "validFrom": "2026-07-01",
     "createdAt": "DateTimeOffset_1",
     "updatedAt": "DateTimeOffset_1",
     "addresses": [
