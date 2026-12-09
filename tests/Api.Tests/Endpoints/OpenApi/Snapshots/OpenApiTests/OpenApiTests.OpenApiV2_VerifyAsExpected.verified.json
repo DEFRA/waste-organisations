@@ -278,7 +278,7 @@
           "Subsidiaries"
         ],
         "summary": "Get subsidiaries of organisation",
-        "description": "Returns the direct subsidiaries of the organisation of the path in the waste service of the path.",
+        "description": "Returns the direct subsidiaries of the organisation of the path in the waste service of the path. A subsidiary is returned only while its link is active: its joinerDate is today or earlier, and the link has no end date or an end date later than today, where today is the calendar date in London.",
         "operationId": "GetSubsidiaries",
         "parameters": [
           {
