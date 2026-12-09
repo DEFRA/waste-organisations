@@ -17,7 +17,8 @@ namespace Defra.WasteOrganisations.Api.Services;
 /// joiner date (spec 0013, The rules); any conflict stores nothing. Otherwise each such item gets a
 /// new link and ends each link to this parent that overlaps its joiner date (spec 0013, Records for
 /// the same parent), so no two of its links to this parent cover the same date. It also reads the
-/// organisations linked to a parent as subsidiaries in a service (spec 0012, Persistence).
+/// organisations linked to a parent as subsidiaries in a service (spec 0012, Persistence); only
+/// links active on today's date in London count (spec 0012, Which links are returned).
 /// </summary>
 /// <remarks>
 /// A request that ends a link saves the ended links and then the new links in one transaction,
@@ -357,9 +358,10 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         link => link.ValidFrom <= date && (link.ValidTo == null || link.ValidTo > date);
 
     /// <summary>
-    /// The organisations that have a link with the parent in the service, untracked, each once
-    /// however many links it has, in ascending order of id, with their organisation type and
-    /// current addresses.
+    /// The organisations that have a link with the parent in the service that is active on the date,
+    /// untracked, each once however many links it has, in ascending order of id, with their
+    /// organisation type and current addresses. <see cref="GetAsync"/> passes the London date
+    /// (spec 0012, Which links are returned).
     /// </summary>
     protected IQueryable<Organisation> SubsidiariesOf(Guid parentId, string service, DateOnly date)
     {
