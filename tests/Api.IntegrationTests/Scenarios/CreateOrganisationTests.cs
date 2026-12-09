@@ -127,8 +127,9 @@ public class CreateOrganisationTests : IntegrationTestBase
                 options => options.Excluding(a => a.CreatedAt).Excluding(a => a.UpdatedAt)
             );
 
-        // The suffix is this run's alone, so it is taken out and the snapshot reads as a plain address
-        await VerifyJson(content).AddScrubber(text => text.Replace($" {suffix}", ""));
+        // The suffix is this run's alone, so it is taken out and the snapshot reads as a plain address.
+        // validFrom is today's date, asserted above, so it is scrubbed to keep the snapshot stable
+        await VerifyJson(content).AddScrubber(text => text.Replace($" {suffix}", "")).ScrubInlineDates("yyyy-MM-dd");
     }
 
     // One item may carry every kind: the kinds come back in the order sent, and the address is
