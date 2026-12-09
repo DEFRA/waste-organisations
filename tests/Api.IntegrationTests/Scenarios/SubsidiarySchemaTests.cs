@@ -230,6 +230,7 @@ public class SubsidiarySchemaTests : IntegrationTestBase
             Id = Guid.CreateVersion7(),
             Name = "Acme Waste Ltd",
             RegulatorNation = "GB-ENG",
+            ValidFrom = JoinerDate,
         };
 
     private static Subsidiary NewSubsidiary(Guid parentOrganisationId, Guid childOrganisationId) =>

@@ -11,6 +11,8 @@ namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
 
 public class OrganisationSchemaTests : IntegrationTestBase
 {
+    private static readonly DateOnly GivenValidFrom = new(2026, 7, 1);
+
     // An organisation with a seeded type and a Registered plus a Principal address saved through
     // PostgresDbContext must read back with every column and navigation equal, timestamps as UTC
     [Fact]
@@ -46,7 +48,6 @@ public class OrganisationSchemaTests : IntegrationTestBase
         read.ValidTo.Should().BeNull();
         read.CreatedAt.Should().Be(organisation.CreatedAt);
         read.UpdatedAt.Should().Be(organisation.UpdatedAt);
-        read.ValidFrom.Kind.Should().Be(DateTimeKind.Utc);
         read.CreatedAt.Kind.Should().Be(DateTimeKind.Utc);
         read.UpdatedAt.Kind.Should().Be(DateTimeKind.Utc);
 
@@ -68,7 +69,6 @@ public class OrganisationSchemaTests : IntegrationTestBase
             actual.Address.CreatedAt.Should().Be(expected.Address.CreatedAt);
             actual.Address.UpdatedAt.Should().Be(expected.Address.UpdatedAt);
             actual.ValidFrom.Should().Be(expected.ValidFrom);
-            actual.ValidFrom.Kind.Should().Be(DateTimeKind.Utc);
             actual.CreatedAt.Should().Be(expected.CreatedAt);
             actual.UpdatedAt.Should().Be(expected.UpdatedAt);
         }
@@ -101,7 +101,7 @@ public class OrganisationSchemaTests : IntegrationTestBase
                 a => a.OrganisationId == organisation.Id && a.UsageTypeId == registeredId && a.ValidTo == null,
                 TestContext.Current.CancellationToken
             );
-            current.ValidTo = UtcNowMicroseconds();
+            current.ValidTo = current.ValidFrom;
             await context.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
@@ -208,8 +208,8 @@ public class OrganisationSchemaTests : IntegrationTestBase
     }
 
     // The columns have no database default, and only the service sets created_at and updated_at:
-    // TimestampInterceptor writes the clock's time on insert whatever the entity holds, fills
-    // valid_from when unset, and on update moves updated_at but never created_at
+    // TimestampInterceptor writes the clock's time on insert whatever the entity holds, leaves
+    // valid_from as the entity carries it, and on update moves updated_at but never created_at
     [Fact]
     public async Task Organisation_AuditTimestamps_AreSetOnlyByTheService()
     {
@@ -224,6 +224,7 @@ public class OrganisationSchemaTests : IntegrationTestBase
             Id = Guid.CreateVersion7(),
             Name = "Untimed Ltd",
             RegulatorNation = "GB-ENG",
+            ValidFrom = GivenValidFrom,
             CreatedAt = supplied,
             UpdatedAt = supplied,
         };
@@ -232,6 +233,7 @@ public class OrganisationSchemaTests : IntegrationTestBase
             {
                 Id = Guid.CreateVersion7(),
                 UsageTypeId = registeredId,
+                ValidFrom = GivenValidFrom,
                 Address = new Address
                 {
                     Id = Guid.CreateVersion7(),
@@ -265,11 +267,11 @@ public class OrganisationSchemaTests : IntegrationTestBase
                 .ThenInclude(a => a.Address)
             .SingleAsync(o => o.Id == organisation.Id, TestContext.Current.CancellationToken);
 
-        read.ValidFrom.Should().Be(created.UtcDateTime);
+        read.ValidFrom.Should().Be(GivenValidFrom);
         read.CreatedAt.Should().Be(created.UtcDateTime);
         read.UpdatedAt.Should().Be(updated.UtcDateTime);
         var organisationAddress = read.Addresses.Single();
-        organisationAddress.ValidFrom.Should().Be(created.UtcDateTime);
+        organisationAddress.ValidFrom.Should().Be(GivenValidFrom);
         organisationAddress.CreatedAt.Should().Be(created.UtcDateTime);
         organisationAddress.UpdatedAt.Should().Be(created.UtcDateTime);
         organisationAddress.Address.CreatedAt.Should().Be(created.UtcDateTime);
@@ -630,7 +632,7 @@ public class OrganisationSchemaTests : IntegrationTestBase
                 OrganisationId = second.Id,
                 UsageTypeId = registeredId,
                 AddressId = firstLink.Address.Id,
-                ValidFrom = UtcNowMicroseconds(),
+                ValidFrom = GivenValidFrom,
             }
         );
         await SaveOrganisationAsync(provider, second);
@@ -678,36 +680,30 @@ public class OrganisationSchemaTests : IntegrationTestBase
             .SingleAsync(TestContext.Current.CancellationToken);
     }
 
-    private static Organisation NewOrganisation(string? companiesHouseNumber)
-    {
-        var now = UtcNowMicroseconds();
-        return new Organisation
+    private static Organisation NewOrganisation(string? companiesHouseNumber) =>
+        new()
         {
             Id = Guid.CreateVersion7(),
             Name = "Acme Waste Ltd",
             TradingName = "Acme",
             CompaniesHouseNumber = companiesHouseNumber,
             RegulatorNation = "GB-ENG",
-            ValidFrom = now,
+            ValidFrom = GivenValidFrom,
         };
-    }
 
     private static OrganisationAddress NewOrganisationAddress(
         Guid organisationId,
         Guid usageTypeId,
         string addressLine1
-    )
-    {
-        var now = UtcNowMicroseconds();
-        return new OrganisationAddress
+    ) =>
+        new()
         {
             Id = Guid.CreateVersion7(),
             OrganisationId = organisationId,
             UsageTypeId = usageTypeId,
             Address = NewAddress(addressLine1),
-            ValidFrom = now,
+            ValidFrom = GivenValidFrom,
         };
-    }
 
     // ux_address_values allows one row per set of the six parts of changelog 1.4, so each address a
     // test inserts carries a unique addressLine1, and a test that means to share a row reuses the same one
@@ -747,13 +743,5 @@ public class OrganisationSchemaTests : IntegrationTestBase
             .BeOfType<PostgresException>()
             .Which.ConstraintName.Should()
             .Be(constraintName);
-    }
-
-    // Postgres timestamptz keeps microseconds; truncating DateTime to the same resolution lets a
-    // written value equal the value read back
-    private static DateTime UtcNowMicroseconds()
-    {
-        var now = DateTime.UtcNow;
-        return new DateTime(now.Ticks - (now.Ticks % 10), DateTimeKind.Utc);
     }
 }
