@@ -1314,7 +1314,7 @@ public class SubsidiaryServiceTests
     }
 
     [Fact]
-    public async Task FindSubsidiariesAsync_ShouldRunTheSubsidiariesOfQueryForTheDate()
+    public async Task FindSubsidiariesAsync_ShouldSendTheParentServiceAndDate()
     {
         var commands = new RecordingCommandInterceptor();
         await using var context = new PostgresDbContext(
@@ -1328,9 +1328,8 @@ public class SubsidiaryServiceTests
         var subsidiaries = await service.FindAsync(ParentId, Service, LondonDate);
 
         subsidiaries.Should().BeEmpty();
-        var command = commands.Commands.Should().ContainSingle().Subject;
-        command.Sql.Should().Contain("valid_from <=").And.Contain("valid_to >");
-        command.Parameters.Should().Contain(ParentId).And.Contain(Service).And.Contain(LondonDate);
+        var parameters = commands.Commands.Should().ContainSingle().Subject;
+        parameters.Should().Contain(ParentId).And.Contain(Service).And.Contain(LondonDate);
     }
 
     [Fact]
@@ -1430,7 +1429,8 @@ public class SubsidiaryServiceTests
         );
 
     // Runs the real look-up: the connection is never opened and each command reads no rows, so the
-    // query EF Core builds can be checked without a database
+    // parameters the look-up sends can be checked without a database. The SQL itself is checked
+    // through ToQueryString in SubsidiariesOf_ShouldReadOnlyLinksActiveOnTheDate
     private sealed class QueryService(PostgresDbContext context)
         : SubsidiaryService(context, Substitute.For<ILogger<SubsidiaryService>>(), Substitute.For<ILondonClock>())
     {
@@ -1450,8 +1450,8 @@ public class SubsidiaryServiceTests
 
     private sealed class RecordingCommandInterceptor : DbCommandInterceptor
     {
-        /// <summary>The SQL and parameter values of each command, in call order.</summary>
-        public List<(string Sql, List<object?> Parameters)> Commands { get; } = [];
+        /// <summary>The parameter values of each command, in call order.</summary>
+        public List<List<object?>> Commands { get; } = [];
 
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command,
@@ -1460,12 +1460,7 @@ public class SubsidiaryServiceTests
             CancellationToken cancellationToken = default
         )
         {
-            Commands.Add(
-                (
-                    command.CommandText,
-                    command.Parameters.Cast<DbParameter>().Select(parameter => parameter.Value).ToList()
-                )
-            );
+            Commands.Add(command.Parameters.Cast<DbParameter>().Select(parameter => parameter.Value).ToList());
 
             return ValueTask.FromResult(
                 InterceptionResult<DbDataReader>.SuppressWithResult(new DataTable().CreateDataReader())
