@@ -74,8 +74,8 @@ public class OrganisationDetailsExtensionsTests
         var principal = StoredAddress("12A High Street");
         principal.Id = registered.Id;
         var organisation = OrganisationWithAddresses((registered, "REGISTERED"), (principal, "PRINCIPAL"));
-        organisation.Addresses[0].ValidFrom = new DateTime(2026, 11, 1, 9, 0, 0, DateTimeKind.Utc);
-        organisation.Addresses[1].ValidFrom = new DateTime(2026, 11, 5, 14, 30, 0, DateTimeKind.Utc);
+        organisation.Addresses[0].ValidFrom = new DateOnly(2026, 11, 1);
+        organisation.Addresses[1].ValidFrom = new DateOnly(2026, 11, 5);
 
         var addresses = organisation.ToDetailsResponse().Organisations[0].Addresses;
 
@@ -159,15 +159,14 @@ public class OrganisationDetailsExtensionsTests
     }
 
     [Fact]
-    public void ToDetailsResponse_WithAnUnspecifiedValidTo_ShouldGiveAUtcOffset()
+    public void ToDetailsResponse_WithAValidTo_ShouldCopyTheDate()
     {
         var organisation = OrganisationWithAddresses((StoredAddress("12A High Street"), "REGISTERED"));
-        organisation.ValidTo = new DateTime(2026, 7, 2, 10, 15, 30, DateTimeKind.Unspecified);
+        organisation.ValidTo = new DateOnly(2026, 7, 2);
 
         var validTo = organisation.ToDetailsResponse().Organisations[0].ValidTo;
 
-        validTo.Should().Be(new DateTimeOffset(2026, 7, 2, 10, 15, 30, TimeSpan.Zero));
-        validTo.Value.Offset.Should().Be(TimeSpan.Zero);
+        validTo.Should().Be(new DateOnly(2026, 7, 2));
     }
 
     [Fact]
@@ -177,13 +176,14 @@ public class OrganisationDetailsExtensionsTests
         var correspondence = StoredAddress("12 Harbour Road");
         var organisation = OrganisationWithAddresses((registered, "REGISTERED"), (correspondence, "CORRESPONDENCE"));
         var stamp = new DateTime(2026, 11, 2, 10, 15, 30, DateTimeKind.Utc);
-        organisation.ValidFrom = stamp;
+        var validFrom = new DateOnly(2026, 11, 2);
+        organisation.ValidFrom = validFrom;
         organisation.CreatedAt = stamp;
         organisation.UpdatedAt = stamp;
         foreach (var link in organisation.Addresses)
         {
-            link.ValidFrom = stamp;
-            link.ValidTo = stamp.AddDays(1);
+            link.ValidFrom = validFrom;
+            link.ValidTo = validFrom.AddDays(1);
             link.CreatedAt = stamp;
             link.UpdatedAt = stamp;
         }

@@ -239,7 +239,7 @@ public class SubsidiaryExtensionsTests
         withTwoAddresses.TradingName = "Acme";
         var withNoAddress = OrganisationWithAddresses();
         withNoAddress.Name = "Other Waste Ltd";
-        withNoAddress.ValidTo = new DateTime(2026, 7, 2, 10, 15, 30, DateTimeKind.Utc);
+        withNoAddress.ValidTo = new DateOnly(2026, 7, 2);
         var organisations = new[] { withTwoAddresses, withNoAddress };
 
         var response = organisations.ToSubsidiariesResponse();

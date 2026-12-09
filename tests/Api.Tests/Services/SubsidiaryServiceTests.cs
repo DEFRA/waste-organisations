@@ -1304,7 +1304,12 @@ public class SubsidiaryServiceTests
         Subject.GetAsync(ParentId, Service, TestContext.Current.CancellationToken);
 
     private static Organisation StoredOrganisation() =>
-        new() { Id = Guid.CreateVersion7(), RegulatorNation = "GB-ENG" };
+        new()
+        {
+            Id = Guid.CreateVersion7(),
+            RegulatorNation = "GB-ENG",
+            ValidFrom = new DateOnly(2026, 7, 1),
+        };
 
     /// <summary>One request item per joiner date, each for an organisation the look-up finds.</summary>
     private List<SubsidiaryToAdd> StoredSubsidiaries(params DateOnly[] joinerDates)
