@@ -11,8 +11,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
 
-// The v2 subsidiaries read against the Compose stack (spec 0012, Tests). Every joiner date is ten days
-// or more in the past, so each case stays true once the read applies the link dates
+// The v2 subsidiaries read against the Compose stack (spec 0012, Tests). Every date is ten days or more
+// from today, so the day's difference between UTC and London cannot change a result
 public class GetSubsidiariesTests : AddSubsidiariesTestBase
 {
     private const string FirstJoinerDate = "2026-09-01";
@@ -80,6 +80,20 @@ public class GetSubsidiariesTests : AddSubsidiariesTestBase
         var subsidiaries = await ShouldGetSubsidiariesAsync(parentId);
 
         subsidiaries.Select(subsidiary => subsidiary.Id).Should().Equal(childId);
+    }
+
+    [Fact]
+    public async Task SubsidiaryWithAFutureJoinerDate_ShouldNotBeListed()
+    {
+        var parentId = await CreateOrganisationAsync();
+        var joinedId = await CreateOrganisationAsync();
+        var joiningId = await CreateOrganisationAsync();
+        var futureJoinerDate = DaysFromToday(10).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        await ShouldAddAsync(parentId, (joinedId, FirstJoinerDate), (joiningId, futureJoinerDate));
+
+        var subsidiaries = await ShouldGetSubsidiariesAsync(parentId);
+
+        subsidiaries.Select(subsidiary => subsidiary.Id).Should().Equal(joinedId);
     }
 
     [Fact]
@@ -240,6 +254,8 @@ public class GetSubsidiariesTests : AddSubsidiariesTestBase
         );
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
+
+    private static DateOnly DaysFromToday(int days) => DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days);
 
     // Postgres orders uuid values by their bytes, which is the ordinal order of their lower-case text
     private static Guid[] InPostgresUuidOrder(params Guid[] ids) =>
