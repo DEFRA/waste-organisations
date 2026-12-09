@@ -777,8 +777,8 @@
               "null",
               "string"
             ],
-            "description": "When this version of the organisation stopped being valid; absent while it is current.\nISO 8601 extended format with offset.",
-            "format": "date-time"
+            "description": "The date this version of the organisation stopped being valid; absent while it is current.\nA calendar date in the form `YYYY-MM-DD`.",
+            "format": "date"
           },
           "addresses": {
             "type": "array",
@@ -907,16 +907,16 @@
           },
           "validFrom": {
             "type": "string",
-            "description": "When this version of the organisation became valid. ISO 8601 extended format with offset.",
-            "format": "date-time"
+            "description": "The date this version of the organisation became valid. A calendar date in the form\n`YYYY-MM-DD`.",
+            "format": "date"
           },
           "validTo": {
             "type": [
               "null",
               "string"
             ],
-            "description": "When this version of the organisation stopped being valid; absent while it is current.\nISO 8601 extended format with offset.",
-            "format": "date-time"
+            "description": "The date this version of the organisation stopped being valid; absent while it is current.\nA calendar date in the form `YYYY-MM-DD`.",
+            "format": "date"
           },
           "createdAt": {
             "type": "string",
