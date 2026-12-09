@@ -17,7 +17,7 @@ public static class Get
             .WithTags("Subsidiaries")
             .WithSummary("Get subsidiaries of organisation")
             .WithDescription(
-                "Returns the direct subsidiaries of the organisation of the path in the waste service of the path."
+                "Returns the subsidiaries of the organisation of the path in the waste service of the path. A subsidiary is returned only while its link is active: its joinerDate is today or earlier, and the link has not ended on or before today, where today is the calendar date in London."
             )
             .Produces<GetSubsidiariesResponse>()
             .Produces(StatusCodes.Status404NotFound)

@@ -278,7 +278,7 @@
           "Subsidiaries"
         ],
         "summary": "Get subsidiaries of organisation",
-        "description": "Returns the direct subsidiaries of the organisation of the path in the waste service of the path.",
+        "description": "Returns the subsidiaries of the organisation of the path in the waste service of the path. A subsidiary is returned only while its link is active: its joinerDate is today or earlier, and the link has not ended on or before today, where today is the calendar date in London.",
         "operationId": "GetSubsidiaries",
         "parameters": [
           {
@@ -671,7 +671,7 @@
             "items": {
               "$ref": "#/components/schemas/OrganisationDetailsResponse"
             },
-            "description": "The direct subsidiaries of the organisation in the service, in ascending `id` order;\nempty when it has none."
+            "description": "The subsidiaries of the organisation in the service, in ascending `id` order;\nempty when it has none."
           }
         },
         "description": "The body of a `200` from the v2 `GET /organisations/{id}/subsidiaries/{service}`."

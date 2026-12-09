@@ -6,7 +6,7 @@ namespace Defra.WasteOrganisations.Api.Dtos;
 public record GetSubsidiariesResponse
 {
     /// <summary>
-    /// The direct subsidiaries of the organisation in the service, in ascending <c>id</c> order;
+    /// The subsidiaries of the organisation in the service, in ascending <c>id</c> order;
     /// empty when it has none.
     /// </summary>
     [JsonPropertyName("subsidiaries")]

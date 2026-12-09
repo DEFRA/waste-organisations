@@ -1,7 +1,9 @@
+using System.Linq.Expressions;
 using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Data.Postgres;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Extensions;
+using Defra.WasteOrganisations.Api.Utils;
 using Microsoft.EntityFrameworkCore;
 
 namespace Defra.WasteOrganisations.Api.Services;
@@ -15,7 +17,8 @@ namespace Defra.WasteOrganisations.Api.Services;
 /// joiner date (spec 0013, The rules); any conflict stores nothing. Otherwise each such item gets a
 /// new link and ends each link to this parent that overlaps its joiner date (spec 0013, Records for
 /// the same parent), so no two of its links to this parent cover the same date. It also reads the
-/// organisations linked to a parent as subsidiaries in a service (spec 0012, Persistence).
+/// organisations linked to a parent as subsidiaries in a service (spec 0012, Persistence); only
+/// links active on today's date in London count (spec 0012, Which links are returned).
 /// </summary>
 /// <remarks>
 /// A request that ends a link saves the ended links and then the new links in one transaction,
@@ -24,7 +27,8 @@ namespace Defra.WasteOrganisations.Api.Services;
 /// save fails on <c>ux_subsidiary_current</c> and the request is evaluated once more against the
 /// committed rows; a second such failure is thrown (spec 0010, Decisions, "Evaluated again").
 /// </remarks>
-public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryService> logger) : ISubsidiaryService
+public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryService> logger, ILondonClock londonClock)
+    : ISubsidiaryService
 {
     private const string CurrentLinkIndex = "ux_subsidiary_current";
 
@@ -66,7 +70,7 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         if (!await OrganisationExistsAsync(organisationId, cancellationToken))
             return null;
 
-        return await FindSubsidiariesAsync(organisationId, service, cancellationToken);
+        return await FindSubsidiariesAsync(organisationId, service, londonClock.Today, cancellationToken);
     }
 
     private async Task<AddSubsidiariesResult> EvaluateAsync(
@@ -347,29 +351,38 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         LinksThatCoverADate(service).Where(link => link.ChildOrganisationId == organisationId);
 
     /// <summary>
-    /// The organisations that have a link with the parent in the service, untracked, each once
-    /// however many links it has, in ascending order of id, with their organisation type and
-    /// current addresses.
+    /// Whether a link is active on the date: its <c>valid_from</c> is that date or earlier, and its
+    /// <c>valid_to</c> is empty or later than that date (spec 0012, Which links are returned).
     /// </summary>
-    protected IQueryable<Organisation> SubsidiariesOf(Guid parentId, string service) =>
-        context
+    protected static Expression<Func<Subsidiary, bool>> ActiveOn(DateOnly date) =>
+        link => link.ValidFrom <= date && (link.ValidTo == null || link.ValidTo > date);
+
+    /// <summary>
+    /// The organisations that have a link with the parent in the service that is active on the date,
+    /// untracked, each once however many links it has, in ascending order of id, with their
+    /// organisation type and current addresses. <see cref="GetAsync"/> passes the London date
+    /// (spec 0012, Which links are returned).
+    /// </summary>
+    protected IQueryable<Organisation> SubsidiariesOf(Guid parentId, string service, DateOnly date)
+    {
+        IQueryable<Subsidiary> activeLinks = context
+            .Subsidiaries.Where(link => link.ParentOrganisationId == parentId && link.Service == service)
+            .Where(ActiveOn(date));
+
+        return context
             .Organisations.AsNoTracking()
-            .Where(organisation =>
-                context.Subsidiaries.Any(link =>
-                    link.ParentOrganisationId == parentId
-                    && link.Service == service
-                    && link.ChildOrganisationId == organisation.Id
-                )
-            )
+            .Where(organisation => activeLinks.Any(link => link.ChildOrganisationId == organisation.Id))
             .OrderBy(organisation => organisation.Id)
             .WithTypeAndCurrentAddresses();
+    }
 
     /// <summary>The subsidiaries of the parent in the service, in one query.</summary>
     protected virtual Task<List<Organisation>> FindSubsidiariesAsync(
         Guid parentId,
         string service,
+        DateOnly date,
         CancellationToken cancellationToken
-    ) => SubsidiariesOf(parentId, service).ToListAsync(cancellationToken);
+    ) => SubsidiariesOf(parentId, service, date).ToListAsync(cancellationToken);
 
     /// <summary>Whether an organisation has the given id, read untracked.</summary>
     protected virtual Task<bool> OrganisationExistsAsync(Guid id, CancellationToken cancellationToken) =>
