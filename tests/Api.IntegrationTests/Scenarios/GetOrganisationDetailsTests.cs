@@ -148,6 +148,7 @@ public class GetOrganisationDetailsTests : IntegrationTestBase
                 {
                     Id = Guid.NewGuid(),
                     UsageTypeId = ended.UsageTypeId,
+                    ValidFrom = ended.ValidFrom,
                     Address = new StoredAddress
                     {
                         Id = Guid.NewGuid(),
@@ -203,7 +204,7 @@ public class GetOrganisationDetailsTests : IntegrationTestBase
     public async Task OrganisationWithValidTo_ShouldStillBeReturned()
     {
         var created = await CreateAsync(Ltd(CompaniesHouseNumbers.Generate(), Address(NewSuffix(), "REGISTERED")));
-        var validTo = default(DateTime);
+        var validTo = default(DateOnly);
 
         await ChangeStoredAsync(created.Organisation.Id, organisation =>
         {
@@ -216,8 +217,7 @@ public class GetOrganisationDetailsTests : IntegrationTestBase
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var read = await ReadOrganisationAsync(response);
         read.Id.Should().Be(created.Organisation.Id);
-        read.ValidTo.Should().Be(new DateTimeOffset(validTo));
-        read.ValidTo.Value.Offset.Should().Be(TimeSpan.Zero);
+        read.ValidTo.Should().Be(validTo);
     }
 
     [Theory]
@@ -384,8 +384,8 @@ public class GetOrganisationDetailsTests : IntegrationTestBase
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
-    // Just after the link started: the database requires valid_to to be later than valid_from
-    private static void End(OrganisationAddress link) => link.ValidTo = link.ValidFrom.AddSeconds(1);
+    // The day the link started: the database's >= check allows valid_to equal to valid_from
+    private static void End(OrganisationAddress link) => link.ValidTo = link.ValidFrom;
 
     private static OrganisationAddress LinkOf(Organisation organisation, string usageType) =>
         organisation.Addresses.Single(a => a.UsageType.Name == usageType);
