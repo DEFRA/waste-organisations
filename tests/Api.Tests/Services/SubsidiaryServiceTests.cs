@@ -1232,6 +1232,14 @@ public class SubsidiaryServiceTests
     }
 
     [Fact]
+    public async Task GetAsync_WhenTheParentIsStored_ShouldReadTheSubsidiariesForTheClockDate()
+    {
+        await GetAsync();
+
+        Subject.SubsidiaryLookupDates.Should().Equal(LondonDate);
+    }
+
+    [Fact]
     public async Task GetAsync_WithNoSubsidiaries_ShouldGiveAnEmptyList()
     {
         var result = await GetAsync();
@@ -1281,6 +1289,17 @@ public class SubsidiaryServiceTests
             : StoredLink(new(childId, validFrom), ParentId);
 
         TestService.IsActiveOn(link, LondonDate).Should().Be(active);
+    }
+
+    [Fact]
+    public void SubsidiariesOf_ShouldReadOnlyLinksActiveOnTheDate()
+    {
+        var sql = Subject.SubsidiariesOfSql(ParentId, Service, LondonDate);
+
+        sql.Should().MatchRegex(@"\.valid_from <= @\w+");
+        sql.Should().MatchRegex(@"\.valid_to > @\w+");
+        // The current-address include has its own valid_to IS NULL, so tie this one to the link's > test
+        sql.Should().MatchRegex(@"\((\w+)\.valid_to IS NULL OR \1\.valid_to > @\w+\)");
     }
 
     [Fact]
