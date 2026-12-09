@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| Type | Improvement: `valid_from` and `valid_to` of `organisation` and `organisation_address` become calendar dates (`date`, `DateOnly`), as on `subsidiary`, and `TimestampInterceptor` sets `valid_from` to the date in London from `ILondonClock`. The v2 create response gives `validFrom` and `validTo` as `YYYY-MM-DD`, and `GET /organisations/{id}` and `GET /organisations/{id}/subsidiaries/{service}` give `validTo` that way. `created_at` and `updated_at` stay UTC instants; every v1 endpoint is unchanged |
+| Type | Improvement: `valid_from` and `valid_to` of `organisation` and `organisation_address` become calendar dates (`date`, `DateOnly`), as on `subsidiary`. The v2 create endpoint sets `valid_from` to the date in London from `ILondonClock` before the organisation reaches the database, and `TimestampInterceptor` sets only the audit timestamps. The v2 create response gives `validFrom` and `validTo` as `YYYY-MM-DD`, and `GET /organisations/{id}` and `GET /organisations/{id}/subsidiaries/{service}` give `validTo` that way. `created_at` and `updated_at` stay UTC instants; every v1 endpoint is unchanged |
 | Priority | P2 (Medium): it changes the v2 contract, so it should land before any service consumes v2; nothing is blocked by it today |
 | Parent | MAV-10 Access to org data via Org API |
 | Risk | Low (see Risks) |
-| Source | Team discussion of date handling, 8 December 2026 (agreed to treat validity as a date, not a UTC instant); the author's answers of 9 December 2026, recorded in Decisions; spec 0012 (the London date, delivered in #317) |
+| Source | Team discussion of date handling, 8 December 2026 (agreed to treat validity as a date, not a UTC instant); the author's answers of 9 December 2026, recorded in Decisions; review of #323, 9 December 2026 (where the date is set; time zone data for the conversion); spec 0012 (the London date, delivered in #317) |
 
 ## Problem/Opportunity
 
@@ -38,16 +38,19 @@ A new `changelog/db.changelog-1.7.xml`, included at the end of `db.changelog.xml
 4. Add both checks again as `valid_to IS NULL OR valid_to >= valid_from`, as `ck_subsidiary_valid_to` does. Rollback: drop both; changeset 1's rollback adds the `>` checks again.
 5. Tag `v1.7.0`.
 
-The time zone is named in each expression, so the database session's own time zone never decides a date. `ux_organisation_address_current` and the `NOT NULL` on `valid_from` are unchanged.
+The time zone is named in each expression, so the database session's own time zone never decides a date. The expressions run inside Postgres, which resolves `Europe/London` from its own time zone data: Liquibase only sends the SQL, so its container needs none. The Compose image `postgres:16-alpine` has the zone (checked on 9 December 2026: 23:30 UTC on 30 June 2026 gives 2026-07-01); in CDP, RDS manages its own. A missing zone would fail the changeset with an error, never store a wrong date. `ux_organisation_address_current` and the `NOT NULL` on `valid_from` are unchanged.
 
 A row with `valid_from = valid_to` covers no date, as on `subsidiary` (spec 0013, "Periods and overlap"). Nothing writes one yet: it becomes possible once a later story ends an address link on the day it started.
 
-### Entities and the interceptor
+### Entities, the endpoint and the interceptor
 
-- `IValidFrom.ValidFrom` becomes `DateOnly`; `Organisation` and `OrganisationAddress` get `DateOnly ValidFrom` and `DateOnly? ValidTo`. Their configurations keep the column names; Npgsql maps `DateOnly` to `date`.
-- `TimestampInterceptor` takes `ILondonClock` as well as `TimeProvider`. On insert it sets an unset `ValidFrom` (`default(DateOnly)`) to `ILondonClock.Today`, read once per save. `CreatedAt` and `UpdatedAt` stay `GetUtcNowWithoutMicroseconds()`. Its summary says that validity is the date in London and audit the UTC instant (this spec).
-- `AddPostgres` registers `ILondonClock` with `TryAddSingleton<ILondonClock, LondonClock>()`, beside `TimeProvider`, so a bare service collection, as in the integration tests, can build the interceptor. It is registered once: the `AddSingleton<ILondonClock, LondonClock>()` in `Program.cs` is removed, since it would add a second registration, and the start-up resolve of spec 0012 stays.
-- `PostgresOrganisationService` keeps its reset to `default` before the retry; its comment says that the retried save sets the date again, not that three instants match.
+The validity date is decided above the database layer, as a subsidiary's joiner date already is (spec 0010), so persistence only stores it.
+
+- `Organisation` and `OrganisationAddress` get `required DateOnly ValidFrom` and `DateOnly? ValidTo`. With `required`, code that builds either entity without a `ValidFrom` does not compile, so a forgotten date can never be stored as `0001-01-01`. Their configurations keep the column names; Npgsql maps `DateOnly` to `date`. `IValidFrom` is deleted.
+- The v2 create endpoint (`src/Api/Endpoints/Organisations/Post.cs`) takes `ILondonClock` from the services, reads `Today` once for the request, and passes it to `ToEntity(organisationTypeId, usageTypeIds, validFrom)` (`CreateOrganisationExtensions`), which sets it as the `ValidFrom` of the organisation and of every `OrganisationAddress` link.
+- `TimestampInterceptor` sets only `CreatedAt` and `UpdatedAt`, as now from `GetUtcNowWithoutMicroseconds()`. Its branch for `IValidFrom` and `SetIfUnset` are deleted, and its summary says that `valid_from` is a business date the caller sets (this spec).
+- `ILondonClock` stays registered in `Program.cs` (spec 0012); `AddPostgres` does not change.
+- `PostgresOrganisationService` no longer resets `ValidFrom` before its retry after a `ux_address_values` violation: the date comes with the request, so the retried save stores the same date. The reset and its comment are deleted.
 
 ### API contract
 
@@ -71,14 +74,16 @@ The `<summary>` of each of these three members ends "ISO 8601 extended format wi
 |---|---|
 | `changelog/db.changelog-1.7.xml`, `changelog/db.changelog.xml` | New: the changesets of "Schema"; included last |
 | `tests/Api.IntegrationTests/Scenarios/DatabaseChangelogTests.cs` | The `v1.7.0` tag |
-| `src/Api/Data/Postgres/Entities/IValidFrom.cs`, `Organisation.cs`, `OrganisationAddress.cs` | `DateOnly ValidFrom`, `DateOnly? ValidTo` |
-| `src/Api/Data/Postgres/TimestampInterceptor.cs` | `ILondonClock`; `ValidFrom` from `Today` |
-| `src/Api/Data/PostgresServiceCollectionExtensions.cs`, `src/Api/Program.cs` | `ILondonClock` registered once, in `AddPostgres` |
-| `src/Api/Services/PostgresOrganisationService.cs` | The retry comment |
+| `src/Api/Data/Postgres/Entities/Organisation.cs`, `OrganisationAddress.cs` | `required DateOnly ValidFrom`, `DateOnly? ValidTo` |
+| `src/Api/Data/Postgres/Entities/IValidFrom.cs` | Deleted |
+| `src/Api/Data/Postgres/TimestampInterceptor.cs` | Audit timestamps only: the `IValidFrom` branch and `SetIfUnset` removed |
+| `src/Api/Endpoints/Organisations/Post.cs` | `ILondonClock` from the services; `Today` passed to `ToEntity` |
+| `src/Api/Services/PostgresOrganisationService.cs` | The `ValidFrom` reset before the retry removed |
 | `src/Api/Dtos/OrganisationResponse.cs`, `OrganisationDetailsResponse.cs` | `DateOnly` members and their summaries |
-| `src/Api/Mapping/CreateOrganisationExtensions.cs`, `OrganisationDetailsExtensions.cs` | `AsUtc` removed |
+| `src/Api/Mapping/CreateOrganisationExtensions.cs` | `ToEntity` takes `validFrom` and sets it on the organisation and every link; `AsUtc` removed |
+| `src/Api/Mapping/OrganisationDetailsExtensions.cs` | `AsUtc` removed |
 
-No endpoint, request DTO, validator, NuGet package, Mongo or v1 code changes. `README.md` does not change: it describes no v2 response.
+No route, request DTO, validator, service registration, NuGet package, Mongo or v1 code changes. `README.md` does not change: it describes no v2 response.
 
 ### Tests
 
@@ -86,31 +91,33 @@ No endpoint, request DTO, validator, NuGet package, Mongo or v1 code changes. `R
 
 | Project | Test |
 |---|---|
-| `Api.Tests` (`Data/TimestampInterceptorTests.cs`, with `FakeTimeProvider` behind a `LondonClock`) | The full set of cases of the date rule. An insert at 23:30 UTC on 30 June 2026 gets `ValidFrom` 2026-07-01 and `CreatedAt` 2026-06-30T23:30Z; at 23:30 UTC on 15 January 2026, `ValidFrom` 2026-01-15. A `ValidFrom` already set is kept. An update changes neither `ValidFrom` nor `CreatedAt`. The existing cases for `CreatedAt` and `UpdatedAt` keep their expectations |
-| `Api.Tests` (`Mapping/CreateOrganisationExtensionsTests.cs`, `Mapping/OrganisationDetailsExtensionsTests.cs`) | `validFrom` and `validTo` are copied as dates; a null `validTo` stays null |
-| `Api.Tests` (`Endpoints/Organisations/PostTests.cs`, `Endpoints/OpenApi/OpenApiTests.cs`) | The `201` snapshot carries `validFrom` as a date; the v2 snapshot shows `format: date`; the v1 snapshot is unchanged |
+| `Api.Tests` (`Mapping/CreateOrganisationExtensionsTests.cs`) | The full set of cases of where the date goes: `ToEntity` sets the `validFrom` it is given on the organisation and on every link, for one address, for several, and for one address with two kinds; `ToResponse` copies `validFrom` and `validTo` as dates, and a null `validTo` stays null |
+| `Api.Tests` (`Mapping/OrganisationDetailsExtensionsTests.cs`) | `validTo` is copied as a date; a null `validTo` stays null |
+| `Api.Tests` (`Endpoints/Organisations/PostTests.cs`, with a substitute `ILondonClock`) | The wiring: with `Today` 2026-07-01, the organisation passed to `CreateAsync` and each of its links have `ValidFrom` 2026-07-01, and the `201` snapshot carries `validFrom` as that date. The London date itself, including the days the clocks change, is `LondonClockTests` of spec 0012, so this spec adds no case for it |
+| `Api.Tests` (`Data/TimestampInterceptorTests.cs`) | The interceptor leaves `ValidFrom` as the entity carries it: `WhenAdded_ShouldOverwriteAuditTimestampsButKeepValidFrom` keeps its expectations; the other cases keep theirs, with `ValidFrom` set where an entity is built |
+| `Api.Tests` (`Endpoints/OpenApi/OpenApiTests.cs`) | The v2 snapshot shows `format: date`; the v1 snapshot is unchanged |
 | `Api.Tests` (`Data/PostgresDbContextModelTests.cs`) | `Organisation` and `OrganisationAddress` map `ValidFrom` and `ValidTo` as `date`, as `Subsidiary_ShouldMapValidFromAndValidToAsDates` does |
 | `Api.IntegrationTests` (`Scenarios/OrganisationSchemaTests.cs`) | Against Postgres, for each table: the two columns are `date`; a row with `valid_to = valid_from` is stored; a row with `valid_to` before `valid_from` is refused by its check |
 | `Api.IntegrationTests` (`Scenarios/CreateOrganisationTests.cs`) | One case for the wiring: a created organisation and each of its `organisation_address` rows have `valid_from` equal to today in London and no `valid_to`; the `201` body's `validFrom` is the same date. The snapshot is re-verified |
 | `Api.IntegrationTests` (`Scenarios/DatabaseChangelogTests.cs`) | `DatabaseChangelog_ShouldHoldTag` gains `[InlineData("v1.7.0")]`, and its comment a line for 1.7: validity of `organisation` and `organisation_address` as dates |
-| Existing tests whose assertions change | Each assertion below rested on validity being the same instant as `created_at`, or on the `>` check, and changes as stated. `Api.Tests` `Services/PostgresOrganisationServiceTests.cs`: `CreateAsync_WhenRetrying_ShouldUnsetValidFromSoTheThreeTimestampsMatchAgain` is renamed for the retried save setting the date again, and its fake context records and stamps `DateOnly` values. `Api.IntegrationTests` `Services/PostgresOrganisationServiceTests.cs`, the retry: instead of `CreatedAt` and `UpdatedAt` equal to `ValidFrom`, the organisation's `ValidFrom` is today in London and its link's `ValidFrom` equals it. `Scenarios/CreateOrganisationTests.cs`: instead of `createdAt` and `updatedAt` equal to `validFrom` and `validFrom` after the request's start, `validFrom` is today in London; the stored `valid_from` equals the response's date, not its `UtcDateTime`. `Scenarios/GetOrganisationDetailsTests.cs`: `OrganisationWithValidTo_ShouldStillBeReturned` compares `validTo` as a date and drops its offset check; `End()` sets `valid_to` to the link's `valid_from`, which the `>=` check allows, and its comment says so. `Scenarios/OrganisationSchemaTests.cs`: the `DateTimeKind.Utc` checks are dropped, and the ended link's `valid_to` is a date no earlier than its `valid_from` |
+| Existing tests whose assertions change | Each assertion below rested on validity being the same instant as `created_at`, on the interceptor setting `valid_from`, or on the `>` check, and changes as stated. Every test that builds an `Organisation` or `OrganisationAddress` sets `ValidFrom`, which `required` asks for. `Api.Tests` `Services/PostgresOrganisationServiceTests.cs`: `CreateAsync_WhenRetrying_ShouldUnsetValidFromSoTheThreeTimestampsMatchAgain` becomes a case that the retried save keeps the `ValidFrom` of the organisation and its links, and its fake context no longer records or stamps `IValidFrom`. `Api.IntegrationTests` `Services/PostgresOrganisationServiceTests.cs`, the retry: instead of `CreatedAt` and `UpdatedAt` equal to `ValidFrom`, the organisation's and its link's `ValidFrom` are the date the test gave. `Scenarios/CreateOrganisationTests.cs`: instead of `createdAt` and `updatedAt` equal to `validFrom` and `validFrom` after the request's start, `validFrom` is today in London; the stored `valid_from` equals the response's date, not its `UtcDateTime`. `Scenarios/GetOrganisationDetailsTests.cs`: `OrganisationWithValidTo_ShouldStillBeReturned` compares `validTo` as a date and drops its offset check; `End()` sets `valid_to` to the link's `valid_from`, which the `>=` check allows, and its comment says so. `Scenarios/OrganisationSchemaTests.cs`: the `DateTimeKind.Utc` checks are dropped, and the ended link's `valid_to` is a date no earlier than its `valid_from` |
 | `Api.IntegrationTests` (other existing tests) | Pass with only the date types changed where they build or read these rows |
 | `Api.V1.Tests` | No test or snapshot changes; every test passes as it is |
 
 ### Work breakdown
 
-One pull request: the changeset, the entities, the interceptor and the response types must change together for the API to build and the gate to pass, and the author reviews them as one decision (9 December 2026). Splitting off the contract would mean a pull request that stores dates but returns date-times, which nobody wants. Criterion 8 holds for the slice as a whole.
+One pull request: the changeset, the entities, the endpoint, the interceptor and the response types must change together for the API to build and the gate to pass, and the author reviews them as one decision (9 December 2026). Splitting off the contract would mean a pull request that stores dates but returns date-times, which nobody wants. Criterion 8 holds for the slice as a whole.
 
 | Slice | Work | Criteria | Size | Verified by |
 |---|---|---|---|---|
-| 1 | "Schema", "Entities and the interceptor", "API contract" and "OpenAPI": changelog 1.7, the `DateOnly` members of the two entities and two response DTOs, `TimestampInterceptor` on `ILondonClock`, its registration in `AddPostgres`, the removal of `AsUtc`, and the three re-verified snapshots | 1 to 8 | `well within the guide` | The date rule's full cases: unit, `TimestampInterceptorTests` in `Api.Tests`. The mappings and the contract: unit, the mapping tests, `PostTests` and `OpenApiTests` in `Api.Tests`. The wiring and the stored dates: one case in `CreateOrganisationTests` in `Api.IntegrationTests`. The column types and checks need the real database: `OrganisationSchemaTests` in `Api.IntegrationTests`. `Api.V1.Tests` unchanged; the full gate |
+| 1 | "Schema", "Entities, the endpoint and the interceptor", "API contract" and "OpenAPI": changelog 1.7, the `DateOnly` members of the two entities and two response DTOs, `ILondonClock.Today` passed from the create endpoint through `ToEntity`, the interceptor reduced to audit timestamps, `IValidFrom` and the retry's reset deleted, `AsUtc` removed, and the three re-verified snapshots | 1 to 8 | `well within the guide` | Where the date goes, full cases: unit, `CreateOrganisationExtensionsTests` in `Api.Tests`; the wiring from the clock: `PostTests` in `Api.Tests`; the interceptor leaving it alone: `TimestampInterceptorTests` in `Api.Tests`. The response mappings and the contract: unit, the mapping tests, `PostTests` and `OpenApiTests` in `Api.Tests`. The wiring and the stored dates: one case in `CreateOrganisationTests` in `Api.IntegrationTests`. The column types and checks need the real database: `OrganisationSchemaTests` in `Api.IntegrationTests`. `Api.V1.Tests` unchanged; the full gate |
 
 ## Acceptance Criteria
 
 - [ ] 1. `organisation.valid_from`, `organisation.valid_to`, `organisation_address.valid_from` and `organisation_address.valid_to` are `date` columns after changelog 1.7 is applied, and the entities map them as `DateOnly`.
 - [ ] 2. On each of the two tables, a row with `valid_to` equal to `valid_from` is stored, and a row with `valid_to` before `valid_from` is refused by the table's check.
-- [ ] 3. A new organisation and each of its `organisation_address` rows get `valid_from` equal to `ILondonClock.Today` at the save: an insert at 23:30 UTC on 30 June 2026 stores 2026-07-01, and one at 23:30 UTC on 15 January 2026 stores 2026-01-15; `created_at` and `updated_at` stay the UTC instant of the save.
-- [ ] 4. A `ValidFrom` already set on an entity is kept on insert, and an update changes neither `valid_from` nor `created_at`.
+- [ ] 3. v2 `POST /organisations` stores `valid_from` equal to `ILondonClock.Today`, read once for the request, on the new organisation and on each of its `organisation_address` rows: with `Today` 2026-07-01, every one of them gets 2026-07-01; `created_at` and `updated_at` stay the UTC instant of the save.
+- [ ] 4. `TimestampInterceptor` never sets or changes `valid_from`: an entity is stored with the `ValidFrom` it carries, the retry after a `ux_address_values` violation stores the same date as the first attempt, and an update changes neither `valid_from` nor `created_at`.
 - [ ] 5. The `201` of v2 `POST /organisations` gives `validFrom` as `YYYY-MM-DD`, the date stored for the organisation, and no `validTo` when it is null; the request still cannot set either.
 - [ ] 6. v2 `GET /organisations/{id}` and the items of v2 `GET /organisations/{id}/subsidiaries/{service}` give `validTo` as `YYYY-MM-DD` when it is set and omit it when it is null.
 - [ ] 7. `/openapi/v2.json` shows `format: date` for `validFrom` and `validTo` of `OrganisationResponse` and for `validTo` of `OrganisationDetailsResponse`, each described as a calendar date in the form `YYYY-MM-DD`, with no other change.
@@ -128,8 +135,10 @@ One pull request: the changeset, the entities, the interceptor and the response 
 
 | Topic | Decision |
 |---|---|
-| Validity is a date | `valid_from` and `valid_to` of `organisation` and `organisation_address` are calendar dates, as on `subsidiary`; the instant a row was stored or changed is `created_at` and `updated_at` (team discussion, 8 December 2026; author, 9 December 2026). This supersedes, for these two columns of both tables, spec 0003's "Where a table has `valid_from` and `valid_to`: `valid_from` is `timestamptz`" (changelog 1.1), and spec 0005's "`validFrom`, `createdAt` and `updatedAt` come from `TimestampInterceptor`, so on create all three are the same instant": `validFrom` is now the date of that instant in London |
-| Today | `TimestampInterceptor` takes the date from `ILondonClock.Today`, the one definition of "today" (spec 0012, Decisions, "Today"), never from the UTC date of `TimeProvider` |
+| Validity is a date | `valid_from` and `valid_to` of `organisation` and `organisation_address` are calendar dates, as on `subsidiary`; the instant a row was stored or changed is `created_at` and `updated_at` (team discussion, 8 December 2026; author, 9 December 2026). This supersedes, for these two columns of both tables, spec 0003's "Where a table has `valid_from` and `valid_to`: `valid_from` is `timestamptz`" (changelog 1.1), and spec 0005's "`validFrom`, `createdAt` and `updatedAt` come from `TimestampInterceptor`, so on create all three are the same instant": `validFrom` is now the date in London of the request |
+| Where the date is set | The create endpoint reads `ILondonClock.Today` and the mapping puts it on the entities; `TimestampInterceptor` sets audit timestamps only, and `IValidFrom` is deleted (review of #323, 9 December 2026, accepted by the author that day). The date is a business decision, made before the data reaches the store and whatever the store is, as a subsidiary's joiner date already is (spec 0010). This supersedes spec 0003's "`valid_from` … set by `TimestampInterceptor` when the caller leaves it unset", and an earlier draft of this spec, in which the interceptor took `ILondonClock` and `AddPostgres` registered it; the draft was not merged, so it was edited in place |
+| Today | The date is `ILondonClock.Today`, the one definition of "today" (spec 0012, Decisions, "Today"), never the UTC date of `TimeProvider` |
+| Required date | `ValidFrom` is a `required` member of both entities, so no code path can leave it unset and store `0001-01-01`. The interceptor's "set when unset" did that job before; without it, the compiler does |
 | Wire format | v2 gives these members as `YYYY-MM-DD`, like `joinerDate` (author, 9 December 2026). It changes the v2 contract of specs 0005 and 0006; no service consumes v2 yet (spec 0013, Decisions, "Circle check removed"), so no caller breaks |
 | Existing data | Each stored instant becomes its date in London, the date `ILondonClock.Today` would have given when the row was stored (author, 9 December 2026). Only test environments hold Postgres organisations (author, 9 December 2026), so the conversion is done in place by the changeset and checked by hand on the local stack (Notes), not by an automated test |
 | Checks | `ck_organisation_valid_to` and `ck_organisation_address_valid_to` become `valid_to >= valid_from`, as `ck_subsidiary_valid_to` (author, 9 December 2026). This supersedes spec 0003's check `valid_to IS NULL OR valid_to > valid_from` for these tables. With dates, a link that starts and ends on one day has equal dates, which `>` would refuse |
@@ -152,7 +161,8 @@ None. The author answered the contract, conversion, check, live-data, slicing an
 | Risk | Level | Mitigation |
 |---|---|---|
 | A v2 client built against the date-time format breaks | Low | No service consumes v2 yet; the OpenAPI document states the new format |
-| The conversion gives a row the wrong date | Low | The time zone is named in each `USING` expression, so the session time zone plays no part; only test environments hold data; checked by hand on the local stack before review (Notes) |
+| The conversion gives a row the wrong date | Low | The time zone is named in each `USING` expression, so the session time zone plays no part; Postgres, not the Liquibase container, resolves the zone, and a missing zone fails the changeset ("Schema"); only test environments hold data; checked by hand on the local stack before review (Notes) |
+| EF Core does not accept a `required` member on an entity it builds from a query | Low | EF Core sets properties after construction and does not check `required`, which is a compile-time rule for object initialisers; the slice confirms it with the existing reads. If it fails, the slice stops and asks rather than dropping `required` |
 | Two address links of one kind on the same day cannot be ordered by `valid_from` alone | Low | Nothing writes such links yet; the story that ends address links orders them, for example by `created_at` (Out of Scope) |
 | An organisation created just after midnight in London during British Summer Time gets a date one day after the UTC date | Low | Intended: "today" is the date in London (spec 0012); `created_at` keeps the instant |
 
