@@ -46,12 +46,8 @@ public static class OrganisationDetailsExtensions
             CompaniesHouseNumber = organisation.CompaniesHouseNumber,
             RegulatorNation = organisation.RegulatorNation.FromJsonValue<RegulatorNation>(),
             OrganisationType = organisation.OrganisationType?.Code,
-            ValidTo = organisation.ValidTo is { } validTo ? AsUtc(validTo) : null,
+            ValidTo = organisation.ValidTo,
             Addresses = addresses,
         };
     }
-
-    // Npgsql reads timestamptz as UTC; the kind is set explicitly so an unspecified kind is never
-    // taken as local time
-    private static DateTimeOffset AsUtc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
 }

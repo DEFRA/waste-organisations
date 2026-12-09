@@ -15,17 +15,20 @@ public record OrganisationResponse : OrganisationResponseBase
     [JsonPropertyName("organisationType")]
     public required string OrganisationType { get; init; }
 
-    /// <summary>When this version of the organisation became valid. ISO 8601 extended format with offset.</summary>
+    /// <summary>
+    /// The date this version of the organisation became valid. A calendar date in the form
+    /// <c>YYYY-MM-DD</c>.
+    /// </summary>
     [JsonPropertyName("validFrom")]
-    public required DateTimeOffset ValidFrom { get; init; }
+    public required DateOnly ValidFrom { get; init; }
 
     /// <summary>
-    /// When this version of the organisation stopped being valid; absent while it is current.
-    /// ISO 8601 extended format with offset.
+    /// The date this version of the organisation stopped being valid; absent while it is current.
+    /// A calendar date in the form <c>YYYY-MM-DD</c>.
     /// </summary>
     [JsonPropertyName("validTo")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public DateTimeOffset? ValidTo { get; init; }
+    public DateOnly? ValidTo { get; init; }
 
     /// <summary>When the organisation was stored. ISO 8601 extended format with offset.</summary>
     [JsonPropertyName("createdAt")]

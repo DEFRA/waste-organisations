@@ -111,8 +111,8 @@ public static class CreateOrganisationExtensions
                 CompaniesHouseNumber = organisation.CompaniesHouseNumber,
                 RegulatorNation = organisation.RegulatorNation.FromJsonValue<RegulatorNation>(),
                 OrganisationType = organisationType.Code,
-                ValidFrom = AsUtc(organisation.ValidFrom),
-                ValidTo = organisation.ValidTo is { } validTo ? AsUtc(validTo) : null,
+                ValidFrom = organisation.ValidFrom,
+                ValidTo = organisation.ValidTo,
                 CreatedAt = AsUtc(organisation.CreatedAt),
                 UpdatedAt = AsUtc(organisation.UpdatedAt),
                 Addresses = addresses,
@@ -162,8 +162,8 @@ public static class CreateOrganisationExtensions
             : string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
     }
 
-    // Npgsql reads timestamptz as UTC, and TimestampInterceptor writes UTC; the kind is set
-    // explicitly so an unspecified kind is never taken as local time
+    // Npgsql reads created_at and updated_at as UTC, and TimestampInterceptor writes UTC; the kind
+    // is set explicitly so an unspecified kind is never taken as local time
     private static DateTimeOffset AsUtc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
 
     /// <summary>

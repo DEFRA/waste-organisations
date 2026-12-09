@@ -14,12 +14,12 @@ public record OrganisationDetailsResponse : OrganisationResponseBase
     public string? OrganisationType { get; init; }
 
     /// <summary>
-    /// When this version of the organisation stopped being valid; absent while it is current.
-    /// ISO 8601 extended format with offset.
+    /// The date this version of the organisation stopped being valid; absent while it is current.
+    /// A calendar date in the form <c>YYYY-MM-DD</c>.
     /// </summary>
     [JsonPropertyName("validTo")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public DateTimeOffset? ValidTo { get; init; }
+    public DateOnly? ValidTo { get; init; }
 
     /// <summary>
     /// One item per current address, carrying every kind it currently is for the organisation; an
