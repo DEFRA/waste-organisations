@@ -82,8 +82,12 @@ try
     builder.Services.AddTransient<OrganisationRegistrationService>();
     builder.Services.AddScoped<IPostgresOrganisationService, PostgresOrganisationService>();
     builder.Services.AddScoped<ISubsidiaryService, SubsidiaryService>();
+    builder.Services.AddSingleton<ILondonClock, LondonClock>();
 
     var app = builder.Build();
+
+    // Resolved now, so an image without the zone stops at start-up, not at a request (spec 0012, Decisions)
+    _ = app.Services.GetRequiredService<ILondonClock>();
 
     app.UseExceptionHandler(
         new ExceptionHandlerOptions

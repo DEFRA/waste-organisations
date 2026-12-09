@@ -49,7 +49,8 @@ FROM defradigital/dotnetcore:2.1.10-dotnet10.0@sha256:e1d6bf55e7574915abe1ca899d
 # Add curl to template.
 # CDP PLATFORM HEALTHCHECK REQUIREMENT
 USER root
-RUN apk add --no-cache curl icu-data-full icu-libs
+# tzdata: LondonClock looks up the zone Europe/London (spec 0012, Decisions).
+RUN apk add --no-cache curl icu-data-full icu-libs tzdata
 
 # The Alpine base defaults to invariant globalization; keep real cultures (en-GB, cy-GB) as on the old Debian image.
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false
