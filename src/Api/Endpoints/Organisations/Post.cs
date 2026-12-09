@@ -2,6 +2,7 @@ using Defra.WasteOrganisations.Api.Authentication;
 using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Mapping;
 using Defra.WasteOrganisations.Api.Services;
+using Defra.WasteOrganisations.Api.Utils;
 using Defra.WasteOrganisations.Api.Versioning;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -36,6 +37,7 @@ public static class Post
         [FromBody] CreateOrganisationRequest request,
         [FromServices] IPostgresOrganisationService organisationService,
         [FromServices] LinkGenerator linkGenerator,
+        [FromServices] ILondonClock londonClock,
         HttpContext httpContext,
         CancellationToken cancellationToken
     )
@@ -47,9 +49,10 @@ public static class Post
             cancellationToken
         );
         var usageTypeIds = await organisationService.UsageTypeIdsAsync(cancellationToken);
+        var validFrom = londonClock.Today;
 
         var result = await organisationService.CreateAsync(
-            organisation.ToEntity(organisationTypeId, usageTypeIds),
+            organisation.ToEntity(organisationTypeId, usageTypeIds, validFrom),
             cancellationToken
         );
 
