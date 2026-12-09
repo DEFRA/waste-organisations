@@ -12,6 +12,7 @@ namespace Defra.WasteOrganisations.Api.Tests.Data;
 public class TimestampInterceptorTests
 {
     private static readonly DateTimeOffset s_now = new(2026, 10, 19, 9, 30, 15, 123, TimeSpan.Zero);
+    private static readonly DateOnly s_validFrom = new(2020, 1, 2);
 
     private readonly FakeTimeProvider _timeProvider = new(s_now.AddTicks(4567));
 
@@ -23,6 +24,7 @@ public class TimestampInterceptorTests
         var organisationAddress = new OrganisationAddress
         {
             Id = Guid.CreateVersion7(),
+            ValidFrom = s_validFrom,
             UsageType = new AddressUsageType { Id = Guid.CreateVersion7(), Name = "REGISTERED" },
             Address = new Address { Id = Guid.CreateVersion7() },
         };
@@ -32,10 +34,10 @@ public class TimestampInterceptorTests
         Subject().SetTimestamps(context);
 
         var expected = s_now.UtcDateTime;
-        organisation.ValidFrom.Should().Be(expected);
+        organisation.ValidFrom.Should().Be(s_validFrom);
         organisation.CreatedAt.Should().Be(expected);
         organisation.UpdatedAt.Should().Be(expected);
-        organisationAddress.ValidFrom.Should().Be(expected);
+        organisationAddress.ValidFrom.Should().Be(s_validFrom);
         organisationAddress.CreatedAt.Should().Be(expected);
         organisationAddress.UpdatedAt.Should().Be(expected);
         organisationAddress.Address.CreatedAt.Should().Be(expected);
@@ -49,7 +51,6 @@ public class TimestampInterceptorTests
         using var context = CreateContext();
         var earlier = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
         var organisation = NewOrganisation();
-        organisation.ValidFrom = earlier;
         organisation.CreatedAt = earlier;
         organisation.UpdatedAt = earlier;
         context.Organisations.Add(organisation);
@@ -58,7 +59,7 @@ public class TimestampInterceptorTests
 
         organisation.CreatedAt.Should().Be(s_now.UtcDateTime);
         organisation.UpdatedAt.Should().Be(s_now.UtcDateTime);
-        organisation.ValidFrom.Should().Be(earlier);
+        organisation.ValidFrom.Should().Be(s_validFrom);
     }
 
     [Fact]
@@ -104,7 +105,6 @@ public class TimestampInterceptorTests
         using var context = CreateContext();
         var earlier = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
         var organisation = NewOrganisation();
-        organisation.ValidFrom = earlier;
         organisation.CreatedAt = earlier;
         organisation.UpdatedAt = earlier;
         context.Organisations.Attach(organisation);
@@ -115,7 +115,7 @@ public class TimestampInterceptorTests
 
         organisation.UpdatedAt.Should().Be(s_now.UtcDateTime);
         organisation.CreatedAt.Should().Be(earlier);
-        organisation.ValidFrom.Should().Be(earlier);
+        organisation.ValidFrom.Should().Be(s_validFrom);
         context.Entry(organisation).Property(o => o.UpdatedAt).IsModified.Should().BeTrue();
     }
 
@@ -177,6 +177,7 @@ public class TimestampInterceptorTests
             Id = Guid.CreateVersion7(),
             Name = "Organisation",
             RegulatorNation = "GB-ENG",
+            ValidFrom = s_validFrom,
         };
 
     private static PostgresDbContext CreateContext(TimestampInterceptor? interceptor = null)

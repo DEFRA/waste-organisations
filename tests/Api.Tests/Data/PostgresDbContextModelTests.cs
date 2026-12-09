@@ -149,6 +149,26 @@ public class PostgresDbContextModelTests
     }
 
     [Fact]
+    public void Organisation_ShouldMapValidFromAndValidToAsDates()
+    {
+        using var context = CreateContext();
+        var entityType = context.Model.FindEntityType(typeof(Organisation))!;
+
+        entityType.FindProperty(nameof(Organisation.ValidFrom))!.GetColumnType().Should().Be("date");
+        entityType.FindProperty(nameof(Organisation.ValidTo))!.GetColumnType().Should().Be("date");
+    }
+
+    [Fact]
+    public void OrganisationAddress_ShouldMapValidFromAndValidToAsDates()
+    {
+        using var context = CreateContext();
+        var entityType = context.Model.FindEntityType(typeof(OrganisationAddress))!;
+
+        entityType.FindProperty(nameof(OrganisationAddress.ValidFrom))!.GetColumnType().Should().Be("date");
+        entityType.FindProperty(nameof(OrganisationAddress.ValidTo))!.GetColumnType().Should().Be("date");
+    }
+
+    [Fact]
     public void Subsidiary_ShouldMapValidFromAndValidToAsDates()
     {
         using var context = CreateContext();
@@ -181,6 +201,7 @@ public class PostgresDbContextModelTests
             Id = Guid.CreateVersion7(),
             Name = "Organisation",
             RegulatorNation = "GB-ENG",
+            ValidFrom = new DateOnly(2026, 7, 1),
             OrganisationType = new OrganisationType { Id = Guid.CreateVersion7(), Code = "LTD" },
         };
         var address = new Address { Id = Guid.CreateVersion7() };
@@ -188,6 +209,7 @@ public class PostgresDbContextModelTests
             new OrganisationAddress
             {
                 Id = Guid.CreateVersion7(),
+                ValidFrom = new DateOnly(2026, 7, 1),
                 Address = address,
                 UsageType = usageType,
             }
