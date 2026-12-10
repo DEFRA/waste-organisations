@@ -92,7 +92,7 @@ public class PostgresOptionsTests(ApiWebApplicationFactory factory) : IClassFixt
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void DataSourceShouldDisableGssEncryption(bool useIamAuthentication)
+    public void WhenAnyAuthentication_DataSourceShouldDisableGssEncryption(bool useIamAuthentication)
     {
         // The default, Prefer, loads libgssapi_krb5.so.2 on every new connection, and the
         // Alpine production image does not have it
