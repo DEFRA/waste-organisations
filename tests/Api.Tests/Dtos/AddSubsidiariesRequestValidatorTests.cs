@@ -52,6 +52,7 @@ public class AddSubsidiariesRequestValidatorTests
             Subsidiary(ParentId.ToString()),
             null,
         ];
+        // One item is null on purpose: a JSON null binds as null although the list type does not allow it
         var subsidiaries = Enumerable.Range(0, 101).Select(index => invalidItems[index % invalidItems.Length]!);
 
         Validate([.. subsidiaries]).Should().BeEquivalentTo(LimitError);
