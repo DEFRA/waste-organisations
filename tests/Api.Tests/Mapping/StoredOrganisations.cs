@@ -5,6 +5,7 @@ namespace Defra.WasteOrganisations.Api.Tests.Mapping;
 internal static class StoredOrganisations
 {
     private static readonly Guid OrganisationTypeId = Guid.NewGuid();
+    private static readonly DateOnly ValidFrom = new(2026, 11, 2);
 
     internal static Address StoredAddress(string addressLine1) =>
         new()
@@ -26,6 +27,7 @@ internal static class StoredOrganisations
             RegulatorNation = "GB-ENG",
             OrganisationTypeId = OrganisationTypeId,
             OrganisationType = new OrganisationType { Id = OrganisationTypeId, Code = "LTD" },
+            ValidFrom = ValidFrom,
         };
 
         foreach (var (address, usageType) in links)
@@ -37,6 +39,7 @@ internal static class StoredOrganisations
                     Address = address,
                     AddressId = address.Id,
                     UsageType = new AddressUsageType { Id = Guid.NewGuid(), Name = usageType },
+                    ValidFrom = ValidFrom,
                 }
             );
 

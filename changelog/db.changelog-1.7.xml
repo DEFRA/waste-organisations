@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+  <!-- The rollback adds the changelog 1.1 checks again; it runs last, once the columns are timestamptz again.
+       A row stored with valid_to equal to valid_from, which the 1.7 checks allow, rolls back to the same
+       midnight for both and fails the > check, so such rows need their valid_to moved before a rollback.
+       Nothing writes valid_to on these tables yet -->
+  <changeSet id="1.7-drop-ck-valid-to" author="waste-organisations">
+    <sql>
+      ALTER TABLE organisation DROP CONSTRAINT ck_organisation_valid_to;
+      ALTER TABLE organisation_address DROP CONSTRAINT ck_organisation_address_valid_to;
+    </sql>
+    <rollback>
+      <sql>
+        ALTER TABLE organisation ADD CONSTRAINT ck_organisation_valid_to CHECK (valid_to IS NULL OR valid_to &gt; valid_from);
+        ALTER TABLE organisation_address ADD CONSTRAINT ck_organisation_address_valid_to CHECK (valid_to IS NULL OR valid_to &gt; valid_from);
+      </sql>
+    </rollback>
+  </changeSet>
+
+  <!-- Each expression names the time zone, so the session time zone never decides a date -->
+  <changeSet id="1.7-organisation-validity-as-date" author="waste-organisations">
+    <sql>
+      ALTER TABLE organisation
+        ALTER COLUMN valid_from TYPE date USING (valid_from AT TIME ZONE 'Europe/London')::date,
+        ALTER COLUMN valid_to TYPE date USING (valid_to AT TIME ZONE 'Europe/London')::date;
+    </sql>
+    <rollback>
+      <sql>
+        ALTER TABLE organisation
+          ALTER COLUMN valid_from TYPE timestamptz USING (valid_from::timestamp AT TIME ZONE 'Europe/London'),
+          ALTER COLUMN valid_to TYPE timestamptz USING (valid_to::timestamp AT TIME ZONE 'Europe/London');
+      </sql>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="1.7-organisation-address-validity-as-date" author="waste-organisations">
+    <sql>
+      ALTER TABLE organisation_address
+        ALTER COLUMN valid_from TYPE date USING (valid_from AT TIME ZONE 'Europe/London')::date,
+        ALTER COLUMN valid_to TYPE date USING (valid_to AT TIME ZONE 'Europe/London')::date;
+    </sql>
+    <rollback>
+      <sql>
+        ALTER TABLE organisation_address
+          ALTER COLUMN valid_from TYPE timestamptz USING (valid_from::timestamp AT TIME ZONE 'Europe/London'),
+          ALTER COLUMN valid_to TYPE timestamptz USING (valid_to::timestamp AT TIME ZONE 'Europe/London');
+      </sql>
+    </rollback>
+  </changeSet>
+
+  <!-- With dates, a link that starts and ends on one day has equal dates, as on ck_subsidiary_valid_to -->
+  <changeSet id="1.7-ck-valid-to" author="waste-organisations">
+    <sql>
+      ALTER TABLE organisation ADD CONSTRAINT ck_organisation_valid_to CHECK (valid_to IS NULL OR valid_to &gt;= valid_from);
+      ALTER TABLE organisation_address ADD CONSTRAINT ck_organisation_address_valid_to CHECK (valid_to IS NULL OR valid_to &gt;= valid_from);
+    </sql>
+    <rollback>
+      <sql>
+        ALTER TABLE organisation DROP CONSTRAINT ck_organisation_valid_to;
+        ALTER TABLE organisation_address DROP CONSTRAINT ck_organisation_address_valid_to;
+      </sql>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="1.7-tag-v1.7.0" author="waste-organisations">
+    <tagDatabase tag="v1.7.0" />
+  </changeSet>
+</databaseChangeLog>

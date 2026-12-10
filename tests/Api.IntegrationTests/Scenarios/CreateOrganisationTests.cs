@@ -6,6 +6,7 @@ using Defra.WasteOrganisations.Api.Data.Postgres;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Extensions;
+using Defra.WasteOrganisations.Api.Utils;
 using Defra.WasteOrganisations.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,14 +63,17 @@ public class CreateOrganisationTests : IntegrationTestBase
             },
         };
 
+        var todayBefore = TodayInLondon();
+
         var response = await PostAsync(body);
+        var todayAfter = TodayInLondon();
         var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Created, content);
         var created = await ReadOrganisationAsync(response);
         response.Headers.Location.Should().Be($"/organisations/{created.Id}");
-        created.CreatedAt.Should().Be(created.ValidFrom);
-        created.UpdatedAt.Should().Be(created.ValidFrom);
+        created.ValidFrom.Should().BeOneOf(todayBefore, todayAfter);
+        created.UpdatedAt.Should().Be(created.CreatedAt);
 
         var stored = await ReadStoredAsync(created.Id);
         stored.Name.Should().Be("Acme Waste Ltd");
@@ -77,7 +81,7 @@ public class CreateOrganisationTests : IntegrationTestBase
         stored.CompaniesHouseNumber.Should().Be(CompaniesHouseNumbers.FullPayload);
         stored.RegulatorNation.Should().Be("GB-ENG");
         stored.OrganisationType!.Code.Should().Be("LTD");
-        stored.ValidFrom.Should().Be(created.ValidFrom.UtcDateTime);
+        stored.ValidFrom.Should().Be(created.ValidFrom);
         stored.ValidTo.Should().BeNull();
         stored.CreatedAt.Should().Be(created.CreatedAt.UtcDateTime);
         stored.UpdatedAt.Should().Be(created.UpdatedAt.UtcDateTime);
@@ -123,8 +127,9 @@ public class CreateOrganisationTests : IntegrationTestBase
                 options => options.Excluding(a => a.CreatedAt).Excluding(a => a.UpdatedAt)
             );
 
-        // The suffix is this run's alone, so it is taken out and the snapshot reads as a plain address
-        await VerifyJson(content).AddScrubber(text => text.Replace($" {suffix}", ""));
+        // The suffix is this run's alone, so it is taken out and the snapshot reads as a plain address.
+        // validFrom is today's date, asserted above, so it is scrubbed to keep the snapshot stable
+        await VerifyJson(content).AddScrubber(text => text.Replace($" {suffix}", "")).ScrubInlineDates("yyyy-MM-dd");
     }
 
     // One item may carry every kind: the kinds come back in the order sent, and the address is
@@ -328,15 +333,17 @@ public class CreateOrganisationTests : IntegrationTestBase
             },
         };
         var before = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var todayBefore = TodayInLondon();
 
         var response = await PostAsync(body);
+        var todayAfter = TodayInLondon();
         var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Created, content);
         content.Should().NotContain("mainActivitySicCode").And.NotContain("countryName");
         var created = await ReadOrganisationAsync(response);
         created.Id.Should().NotBe(sentId);
-        created.ValidFrom.Should().BeAfter(before);
+        created.ValidFrom.Should().BeOneOf(todayBefore, todayAfter);
         created.CreatedAt.Should().BeAfter(before);
         created.UpdatedAt.Should().BeAfter(before);
         content.Should().NotContain("\"addressLine\"").And.NotContain("\"street\"").And.NotContain("\"postalCode\"");
@@ -344,7 +351,7 @@ public class CreateOrganisationTests : IntegrationTestBase
         created.Addresses[0].Postcode.Should().Be("AB1 2CD");
 
         var stored = await ReadStoredAsync(created.Id);
-        stored.ValidFrom.Should().Be(created.ValidFrom.UtcDateTime);
+        stored.ValidFrom.Should().Be(created.ValidFrom);
         var address = stored.Addresses.Single().Address;
         address.Postcode.Should().Be("AB1 2CD");
     }
@@ -621,6 +628,9 @@ public class CreateOrganisationTests : IntegrationTestBase
                 addresses,
             },
         };
+
+    // Read either side of the request, so a run across London midnight still matches
+    private static DateOnly TodayInLondon() => new LondonClock(TimeProvider.System).Today;
 
     private static OrganisationAddress LinkOf(Organisation organisation, string usageType) =>
         organisation.Addresses.Single(a => a.UsageType.Name == usageType);

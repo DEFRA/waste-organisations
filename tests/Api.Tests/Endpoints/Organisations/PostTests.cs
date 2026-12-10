@@ -7,6 +7,7 @@ using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Extensions;
 using Defra.WasteOrganisations.Api.Services;
+using Defra.WasteOrganisations.Api.Utils;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +24,7 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
 {
     private const string MediaType = "application/vnd.defra.waste-organisations+json";
     private static readonly DateTime s_now = new(2026, 11, 4, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly DateOnly s_today = new(2026, 7, 1);
 
     // Shared rather than inline, since a constant array argument is allocated on every call (CA1861)
     private static readonly string[] s_correspondence = ["CORRESPONDENCE"];
@@ -36,6 +38,10 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
         base.ConfigureTestServices(services);
 
         services.AddTransient<IPostgresOrganisationService>(_ => MockOrganisationService);
+
+        var londonClock = Substitute.For<ILondonClock>();
+        londonClock.Today.Returns(s_today);
+        services.AddSingleton(londonClock);
     }
 
     // object[] so that a test can send what is not a wire name, such as 999
@@ -90,6 +96,25 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
         response.Headers.Location.Should().Be($"/organisations/{id}");
         await MockOrganisationService.Received(1).OrganisationTypeIdAsync("LTD", Arg.Any<CancellationToken>());
         await VerifyJson(content);
+    }
+
+    [Fact]
+    public async Task WhenValidRequest_ShouldGiveTheLondonDateToTheServiceAndTheResponse()
+    {
+        GivenTheServiceStoresTheOrganisation();
+
+        var response = await SendPost(Ltd(Address("REGISTERED", "PRINCIPAL")));
+        var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!;
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var created = (Organisation)
+            MockOrganisationService
+                .ReceivedCalls()
+                .Single(call => call.GetMethodInfo().Name == nameof(IPostgresOrganisationService.CreateAsync))
+                .GetArguments()[0]!;
+        created.ValidFrom.Should().Be(s_today);
+        created.Addresses.Should().HaveCount(2).And.OnlyContain(link => link.ValidFrom == s_today);
+        body["organisation"]!["validFrom"]!.GetValue<string>().Should().Be("2026-07-01");
     }
 
     [Fact]
@@ -337,7 +362,7 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
             {
                 var organisation = (Organisation)args[0];
                 organisation.OrganisationType = organisationType;
-                organisation.ValidFrom = organisation.CreatedAt = organisation.UpdatedAt = s_now;
+                organisation.CreatedAt = organisation.UpdatedAt = s_now;
 
                 foreach (var link in organisation.Addresses)
                     link.UsageType = usageTypes.Single(u => u.Id == link.UsageTypeId);

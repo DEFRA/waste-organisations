@@ -17,10 +17,13 @@ public class CreateOrganisationExtensionsTests
     private static readonly Dictionary<AddressType, Guid> UsageTypeIds = Enum.GetValues<AddressType>()
         .ToDictionary(kind => kind, _ => Guid.NewGuid());
 
+    private static readonly DateOnly GivenValidFrom = new(2026, 7, 1);
+
     [Fact]
     public void ToEntity_ShouldGenerateVersion7Ids()
     {
-        var organisation = Request(Item([AddressType.Registered])).ToEntity(OrganisationTypeId, UsageTypeIds);
+        var organisation = Request(Item([AddressType.Registered]))
+            .ToEntity(OrganisationTypeId, UsageTypeIds, GivenValidFrom);
 
         organisation.Id.Version.Should().Be(7);
         organisation.Addresses.Should().ContainSingle().Which.Id.Version.Should().Be(7);
@@ -31,7 +34,7 @@ public class CreateOrganisationExtensionsTests
     public void ToEntity_ShouldSetTheOrganisationTypeAndUsageTypeIds()
     {
         var organisation = Request(Item([AddressType.Registered, AddressType.Audit]))
-            .ToEntity(OrganisationTypeId, UsageTypeIds);
+            .ToEntity(OrganisationTypeId, UsageTypeIds, GivenValidFrom);
 
         organisation.OrganisationTypeId.Should().Be(OrganisationTypeId);
         organisation
@@ -39,6 +42,25 @@ public class CreateOrganisationExtensionsTests
             .Should()
             .Equal(UsageTypeIds[AddressType.Registered], UsageTypeIds[AddressType.Audit]);
         organisation.Addresses.Should().AllSatisfy(link => link.OrganisationId.Should().Be(organisation.Id));
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(1, 2)]
+    public void ToEntity_ShouldSetTheGivenValidFromOnTheOrganisationAndEveryLink(int addresses, int kindsEach)
+    {
+        var kinds = new[] { AddressType.Registered, AddressType.Principal };
+        var items = Enumerable
+            .Range(0, addresses)
+            .Select(index => Item([.. kinds.Take(kindsEach)]) with { AddressLine1 = $"{index + 1} High Street" })
+            .ToArray();
+
+        var organisation = Request(items).ToEntity(OrganisationTypeId, UsageTypeIds, GivenValidFrom);
+
+        organisation.ValidFrom.Should().Be(GivenValidFrom);
+        organisation.Addresses.Should().HaveCount(addresses * kindsEach);
+        organisation.Addresses.Should().AllSatisfy(link => link.ValidFrom.Should().Be(GivenValidFrom));
     }
 
     [Fact]
@@ -49,7 +71,7 @@ public class CreateOrganisationExtensionsTests
                 Item([AddressType.Correspondence]),
                 Item([AddressType.Audit])
             )
-            .ToEntity(OrganisationTypeId, UsageTypeIds);
+            .ToEntity(OrganisationTypeId, UsageTypeIds, GivenValidFrom);
 
         organisation.Addresses.Should().HaveCount(4);
         organisation.Addresses.Select(link => link.Address).Distinct().Should().ContainSingle();
@@ -82,7 +104,7 @@ public class CreateOrganisationExtensionsTests
                     County = null,
                 }
             )
-            .ToEntity(OrganisationTypeId, UsageTypeIds);
+            .ToEntity(OrganisationTypeId, UsageTypeIds, GivenValidFrom);
 
         var address = organisation.Addresses.Select(link => link.Address).Distinct().Should().ContainSingle().Subject;
         address.AddressLine2.Should().BeNull();
@@ -103,7 +125,7 @@ public class CreateOrganisationExtensionsTests
                     AddressLine1 = "12A HIGH STREET",
                 }
             )
-            .ToEntity(OrganisationTypeId, UsageTypeIds);
+            .ToEntity(OrganisationTypeId, UsageTypeIds, GivenValidFrom);
 
         // Trimming makes the first two the same; case is part of the address (spec 0005, Address
         // equality), so the third is another address
@@ -134,7 +156,7 @@ public class CreateOrganisationExtensionsTests
             _ => throw new ArgumentOutOfRangeException(nameof(part), part, null),
         };
 
-        var organisation = Request(first, second).ToEntity(OrganisationTypeId, UsageTypeIds);
+        var organisation = Request(first, second).ToEntity(OrganisationTypeId, UsageTypeIds, GivenValidFrom);
 
         organisation.Addresses.Select(link => link.Address).Distinct().Should().HaveCount(2);
     }
@@ -154,7 +176,7 @@ public class CreateOrganisationExtensionsTests
                     Postcode = "AB1 2CD",
                 }
             )
-            .ToEntity(OrganisationTypeId, UsageTypeIds);
+            .ToEntity(OrganisationTypeId, UsageTypeIds, GivenValidFrom);
 
         var address = organisation.Addresses.Select(link => link.Address).Distinct().Should().ContainSingle().Subject;
         address.Postcode.Should().Be("AB1 2CD");
@@ -164,7 +186,7 @@ public class CreateOrganisationExtensionsTests
     public void ToEntity_WithNonUkPostcode_ShouldKeepPunctuationAndUpperCase()
     {
         var organisation = Request(Item([AddressType.Registered]) with { CountryIso = "IE", Postcode = " d02  x-285 " })
-            .ToEntity(OrganisationTypeId, UsageTypeIds);
+            .ToEntity(OrganisationTypeId, UsageTypeIds, GivenValidFrom);
 
         organisation.Addresses[0].Address.Postcode.Should().Be("D02 X-285");
     }
@@ -191,7 +213,7 @@ public class CreateOrganisationExtensionsTests
             RegulatorNation = " GB-SCT ",
         };
 
-        var organisation = request.ToEntity(OrganisationTypeId, UsageTypeIds);
+        var organisation = request.ToEntity(OrganisationTypeId, UsageTypeIds, GivenValidFrom);
 
         organisation.Name.Should().Be("Acme Waste Ltd");
         organisation.TradingName.Should().Be("Acme");
@@ -227,7 +249,7 @@ public class CreateOrganisationExtensionsTests
             CompaniesHouseNumber = null,
         };
 
-        var organisation = request.ToEntity(OrganisationTypeId, UsageTypeIds);
+        var organisation = request.ToEntity(OrganisationTypeId, UsageTypeIds, GivenValidFrom);
 
         organisation.Name.Should().BeNull();
         organisation.CompaniesHouseNumber.Should().BeNull();
@@ -254,7 +276,7 @@ public class CreateOrganisationExtensionsTests
             .Where(pair => pair.Key != AddressType.Audit)
             .ToDictionary(pair => pair.Key, pair => pair.Value);
 
-        var act = () => Request(Item([AddressType.Audit])).ToEntity(OrganisationTypeId, usageTypeIds);
+        var act = () => Request(Item([AddressType.Audit])).ToEntity(OrganisationTypeId, usageTypeIds, GivenValidFrom);
 
         act.Should().Throw<InvalidOperationException>().WithMessage("*AUDIT*");
     }
@@ -286,8 +308,9 @@ public class CreateOrganisationExtensionsTests
         var stored = StoredAddress("12A High Street");
         stored.AddressLine2 = "Mill Lane";
         stored.County = "Testshire";
+        var validFrom = new DateOnly(2026, 11, 2);
         var organisation = OrganisationWithAddresses((stored, "REGISTERED"));
-        organisation.ValidFrom = createdAt;
+        organisation.ValidFrom = validFrom;
         organisation.CreatedAt = createdAt;
         organisation.UpdatedAt = createdAt;
 
@@ -298,8 +321,7 @@ public class CreateOrganisationExtensionsTests
         response.CompaniesHouseNumber.Should().Be("12345678");
         response.RegulatorNation.Should().Be(RegulatorNation.England);
         response.OrganisationType.Should().Be("LTD");
-        response.ValidFrom.Should().Be(new DateTimeOffset(createdAt));
-        response.ValidFrom.Offset.Should().Be(TimeSpan.Zero);
+        response.ValidFrom.Should().Be(validFrom);
         response.ValidTo.Should().BeNull();
         response.CreatedAt.Should().Be(new DateTimeOffset(createdAt));
         response.UpdatedAt.Should().Be(new DateTimeOffset(createdAt));
@@ -319,6 +341,16 @@ public class CreateOrganisationExtensionsTests
                     CountryIso = "GB",
                 }
             );
+    }
+
+    [Fact]
+    public void ToResponse_WithAValidTo_ShouldCopyTheDate()
+    {
+        var validTo = new DateOnly(2026, 12, 31);
+        var organisation = OrganisationWithAddresses((StoredAddress("12A High Street"), "REGISTERED"));
+        organisation.ValidTo = validTo;
+
+        organisation.ToResponse().Organisation.ValidTo.Should().Be(validTo);
     }
 
     [Fact]

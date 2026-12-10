@@ -24,7 +24,7 @@ public static class OrganisationData
             RegulatorNation = "GB-ENG",
             OrganisationTypeId = organisationType.Id,
             OrganisationType = organisationType,
-            ValidFrom = s_created,
+            ValidFrom = DateOnly.FromDateTime(s_created),
             CreatedAt = s_created,
             UpdatedAt = s_created,
         };
@@ -70,7 +70,7 @@ public static class OrganisationData
             Address = address,
             UsageTypeId = addressUsageType.Id,
             UsageType = addressUsageType,
-            ValidFrom = s_created,
+            ValidFrom = DateOnly.FromDateTime(s_created),
             CreatedAt = s_created,
             UpdatedAt = s_created,
         };

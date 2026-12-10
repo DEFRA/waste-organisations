@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 
-public class Organisation : IValidFrom, ITimestamped
+public class Organisation : ITimestamped
 {
     public Guid Id { get; set; }
     public string? Name { get; set; }
@@ -16,8 +16,8 @@ public class Organisation : IValidFrom, ITimestamped
     /// </summary>
     public string RegulatorNation { get; set; } = null!;
     public Guid? OrganisationTypeId { get; set; }
-    public DateTime ValidFrom { get; set; }
-    public DateTime? ValidTo { get; set; }
+    public required DateOnly ValidFrom { get; set; }
+    public DateOnly? ValidTo { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 

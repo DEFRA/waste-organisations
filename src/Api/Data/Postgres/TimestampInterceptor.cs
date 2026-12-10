@@ -1,12 +1,11 @@
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Defra.WasteOrganisations.Api.Data.Postgres;
 
 /// <summary>
-/// Sets <c>created_at</c>, <c>updated_at</c> and <c>valid_from</c> from <see cref="TimeProvider"/>
+/// Sets <c>created_at</c> and <c>updated_at</c> from <see cref="TimeProvider"/>
 /// before EF Core writes them. The changelog gives these columns no default: EF always sends
 /// every mapped column, so a database default would never apply and an unset
 /// <see cref="DateTime"/> would be stored as <c>-infinity</c>.
@@ -35,8 +34,8 @@ public class TimestampInterceptor(TimeProvider timeProvider) : SaveChangesInterc
     /// <c>created_at</c> and <c>updated_at</c> record when this service stored and last changed
     /// a row, so only this service sets them: on insert both become now whatever the entity
     /// holds, and on update <c>updated_at</c> becomes now and <c>created_at</c> is left as
-    /// stored. <c>valid_from</c> is a business date a caller may set, so on insert it becomes
-    /// now only when unset.
+    /// stored. <c>valid_from</c> is a business date the caller sets, so it is left as the entity
+    /// carries it (spec 0014).
     /// </summary>
     public void SetTimestamps(DbContext? context)
     {
@@ -59,9 +58,6 @@ public class TimestampInterceptor(TimeProvider timeProvider) : SaveChangesInterc
                         entry.Property(nameof(ITimestamped.UpdatedAt)).CurrentValue = now;
                     }
 
-                    if (entry.Entity is IValidFrom)
-                        SetIfUnset(entry, nameof(IValidFrom.ValidFrom), now);
-
                     break;
 
                 case EntityState.Modified when entry.Entity is ITimestamped:
@@ -76,12 +72,5 @@ public class TimestampInterceptor(TimeProvider timeProvider) : SaveChangesInterc
                     break;
             }
         }
-    }
-
-    private static void SetIfUnset(EntityEntry entry, string propertyName, DateTime now)
-    {
-        var property = entry.Property(propertyName);
-        if (Equals(property.CurrentValue, default(DateTime)))
-            property.CurrentValue = now;
     }
 }

@@ -54,6 +54,8 @@ The Postgres schema is managed by the [Liquibase](https://docs.liquibase.com) ch
 
 `db.changelog-1.6.xml` adds the `subsidiary` table, one row for each link between a parent and a subsidiary organisation in a service, with two foreign keys to `organisation` (`fk_subsidiary_parent_organisation` and `fk_subsidiary_child_organisation`), three checks (`ck_subsidiary_service`: the service is `rpd`; `ck_subsidiary_not_self`: an organisation is not its own subsidiary; `ck_subsidiary_valid_to`: `valid_to` is not before `valid_from`), and the unique index `ux_subsidiary_current` on `child_organisation_id` and `service`, filtered to rows with no `valid_to`, so a subsidiary has at most one current parent in a service.
 
+`db.changelog-1.7.xml` changes `valid_from` and `valid_to` of `organisation` and `organisation_address` from `timestamptz` to `date`, converting each stored instant to its date in `Europe/London`, and replaces the checks `ck_organisation_valid_to` and `ck_organisation_address_valid_to` so that `valid_to` is not before `valid_from`, as on `subsidiary`: a row may now end on the date it starts.
+
 To change the schema:
 
 - Add a new `changelog/db.changelog-1.N.xml` file (the next number after the latest one) containing the new changesets.

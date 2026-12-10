@@ -21,6 +21,8 @@ namespace Defra.WasteOrganisations.Api.IntegrationTests.Services;
 // start of a run (spec 0009), so each addressLine1 holds a suffix unique to the test
 public class PostgresOrganisationServiceTests : IntegrationTestBase
 {
+    private static readonly DateOnly GivenValidFrom = new(2026, 7, 1);
+
     [Fact]
     public async Task CreateAsync_WhenTheLookUpMissesAStoredAddress_ShouldRetryAndLinkTheStoredRow()
     {
@@ -48,10 +50,9 @@ public class PostgresOrganisationServiceTests : IntegrationTestBase
         retried.Addresses.Should().ContainSingle().Which.AddressId.Should().Be(addressId);
         (await CountAddressesAsync(context, suffix)).Should().Be(1);
 
-        // Unset before the retry, so the three are the retried save's instant (spec 0005, Persistence)
-        retried.CreatedAt.Should().Be(retried.ValidFrom);
-        retried.UpdatedAt.Should().Be(retried.ValidFrom);
-        retried.Addresses.Single().ValidFrom.Should().Be(retried.ValidFrom);
+        // The retry stores the date the request gave, not one of its own (spec 0014, criterion 4)
+        retried.ValidFrom.Should().Be(GivenValidFrom);
+        retried.Addresses.Single().ValidFrom.Should().Be(GivenValidFrom);
     }
 
     // Two current links of one kind break ux_organisation_address_current, which the organisation_address
@@ -157,7 +158,8 @@ public class PostgresOrganisationServiceTests : IntegrationTestBase
 
         return request.ToEntity(
             await service.OrganisationTypeIdAsync("LTD", cancellationToken),
-            await service.UsageTypeIdsAsync(cancellationToken)
+            await service.UsageTypeIdsAsync(cancellationToken),
+            GivenValidFrom
         );
     }
 

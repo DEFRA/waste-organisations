@@ -60,7 +60,7 @@ The validity date is decided above the database layer, as a subsidiary's joiner 
 | | `validTo` | date-time, omitted when null | `YYYY-MM-DD`, omitted when null |
 | v2 `GET /organisations/{id}` and the items of v2 `GET /organisations/{id}/subsidiaries/{service}` (`OrganisationDetailsResponse`) | `validTo` | date-time, omitted when null | `YYYY-MM-DD`, omitted when null |
 
-`OrganisationResponse.ValidFrom` becomes `required DateOnly`, and both `ValidTo` members `DateOnly?`. The two private `AsUtc` helpers are deleted and the mappings copy the values. `createdAt` and `updatedAt` are unchanged.
+`OrganisationResponse.ValidFrom` becomes `required DateOnly`, and both `ValidTo` members `DateOnly?`. The mappings copy the values. The private `AsUtc` helper of `OrganisationDetailsExtensions` is deleted; the one of `CreateOrganisationExtensions` stays, for `createdAt` and `updatedAt` only (Decisions, "`AsUtc`"). `createdAt` and `updatedAt` are unchanged.
 
 The `<summary>` of each of these three members ends "ISO 8601 extended format with offset", and the OpenAPI document gives it as the member's `description`. That sentence becomes "A calendar date in the form `YYYY-MM-DD`.", and "When" becomes "The date": `OrganisationResponse.ValidFrom` reads "The date this version of the organisation became valid. A calendar date in the form `YYYY-MM-DD`.", and both `ValidTo` members read "The date this version of the organisation stopped being valid; absent while it is current. A calendar date in the form `YYYY-MM-DD`."
 
@@ -80,10 +80,11 @@ The `<summary>` of each of these three members ends "ISO 8601 extended format wi
 | `src/Api/Endpoints/Organisations/Post.cs` | `ILondonClock` from the services; `Today` passed to `ToEntity` |
 | `src/Api/Services/PostgresOrganisationService.cs` | The `ValidFrom` reset before the retry removed |
 | `src/Api/Dtos/OrganisationResponse.cs`, `OrganisationDetailsResponse.cs` | `DateOnly` members and their summaries |
-| `src/Api/Mapping/CreateOrganisationExtensions.cs` | `ToEntity` takes `validFrom` and sets it on the organisation and every link; `AsUtc` removed |
+| `src/Api/Mapping/CreateOrganisationExtensions.cs` | `ToEntity` takes `validFrom` and sets it on the organisation and every link; `AsUtc` no longer used for validity |
 | `src/Api/Mapping/OrganisationDetailsExtensions.cs` | `AsUtc` removed |
+| `README.md` | A paragraph for `db.changelog-1.7.xml` in "Postgres schema changes", after the one for 1.6 |
 
-No route, request DTO, validator, service registration, NuGet package, Mongo or v1 code changes. `README.md` does not change: it describes no v2 response.
+No route, request DTO, validator, service registration, NuGet package, Mongo or v1 code changes. `README.md` gains only the changelog 1.7 paragraph, as each changelog from 1.3 has one; it describes no v2 response, so nothing else in it changes.
 
 ### Tests
 
@@ -110,7 +111,7 @@ One pull request: the changeset, the entities, the endpoint, the interceptor and
 
 | Slice | Work | Criteria | Size | Verified by |
 |---|---|---|---|---|
-| 1 | "Schema", "Entities, the endpoint and the interceptor", "API contract" and "OpenAPI": changelog 1.7, the `DateOnly` members of the two entities and two response DTOs, `ILondonClock.Today` passed from the create endpoint through `ToEntity`, the interceptor reduced to audit timestamps, `IValidFrom` and the retry's reset deleted, `AsUtc` removed, and the three re-verified snapshots | 1 to 8 | `well within the guide` | Where the date goes, full cases: unit, `CreateOrganisationExtensionsTests` in `Api.Tests`; the wiring from the clock: `PostTests` in `Api.Tests`; the interceptor leaving it alone: `TimestampInterceptorTests` in `Api.Tests`. The response mappings and the contract: unit, the mapping tests, `PostTests` and `OpenApiTests` in `Api.Tests`. The wiring and the stored dates: one case in `CreateOrganisationTests` in `Api.IntegrationTests`. The column types and checks need the real database: `OrganisationSchemaTests` in `Api.IntegrationTests`. `Api.V1.Tests` unchanged; the full gate |
+| 1 | "Schema", "Entities, the endpoint and the interceptor", "API contract" and "OpenAPI": changelog 1.7, the `DateOnly` members of the two entities and two response DTOs, `ILondonClock.Today` passed from the create endpoint through `ToEntity`, the interceptor reduced to audit timestamps, `IValidFrom` and the retry's reset deleted, `AsUtc` removed from the validity members, and the three re-verified snapshots | 1 to 8 | `well within the guide` | Where the date goes, full cases: unit, `CreateOrganisationExtensionsTests` in `Api.Tests`; the wiring from the clock: `PostTests` in `Api.Tests`; the interceptor leaving it alone: `TimestampInterceptorTests` in `Api.Tests`. The response mappings and the contract: unit, the mapping tests, `PostTests` and `OpenApiTests` in `Api.Tests`. The wiring and the stored dates: one case in `CreateOrganisationTests` in `Api.IntegrationTests`. The column types and checks need the real database: `OrganisationSchemaTests` in `Api.IntegrationTests`. `Api.V1.Tests` unchanged; the full gate |
 
 ## Acceptance Criteria
 
@@ -143,6 +144,7 @@ One pull request: the changeset, the entities, the endpoint, the interceptor and
 | Existing data | Each stored instant becomes its date in London, the date `ILondonClock.Today` would have given when the row was stored (author, 9 December 2026). Only test environments hold Postgres organisations (author, 9 December 2026), so the conversion is done in place by the changeset and checked by hand on the local stack (Notes), not by an automated test |
 | Checks | `ck_organisation_valid_to` and `ck_organisation_address_valid_to` become `valid_to >= valid_from`, as `ck_subsidiary_valid_to` (author, 9 December 2026). This supersedes spec 0003's check `valid_to IS NULL OR valid_to > valid_from` for these tables. With dates, a link that starts and ends on one day has equal dates, which `>` would refuse |
 | Snapshots | `OpenApiTests.OpenApiV2_VerifyAsExpected`, `PostTests.WhenValidRequest_ShouldCreate` and `CreateOrganisationTests.FullPayload_ShouldCreateOrganisationAndRows` change on purpose because the contract changes; each is re-verified after its diff is read. No v1 snapshot changes |
+| `AsUtc` | `CreateOrganisationExtensions` keeps its private `AsUtc` helper, used only for `createdAt` and `updatedAt`; only the helper of `OrganisationDetailsExtensions`, which has no other use, is deleted. Assumption made while planning slice 1 (9 December 2026): an earlier wording deleted both, but `createdAt` and `updatedAt` are unchanged by this spec and still need the conversion that treats an unspecified kind as UTC, which `ToResponse_WithAnUnspecifiedKind_ShouldTreatTheTimestampAsUtc` pins |
 | Story | MAV-19 (author, 9 December 2026): its read of spec 0012 compares subsidiary dates with `ILondonClock.Today`, and this makes the organisations it returns use the same kind of validity |
 | Spec number | 0014, the next after 0013 |
 | One slice | One pull request (author, 9 December 2026) |

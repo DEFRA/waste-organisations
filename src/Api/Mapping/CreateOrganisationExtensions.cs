@@ -26,10 +26,12 @@ public static class CreateOrganisationExtensions
     /// <param name="request">The organisation, already validated.</param>
     /// <param name="organisationTypeId">The id of the <c>organisation_type</c> row of the request's code.</param>
     /// <param name="usageTypeIds">The id of the <c>address_usagetype</c> row of every kind.</param>
+    /// <param name="validFrom">The <c>valid_from</c> of the organisation and of every link (spec 0014).</param>
     public static Organisation ToEntity(
         this OrganisationRequest request,
         Guid organisationTypeId,
-        IReadOnlyDictionary<AddressType, Guid> usageTypeIds
+        IReadOnlyDictionary<AddressType, Guid> usageTypeIds,
+        DateOnly validFrom
     )
     {
         var organisation = new Organisation
@@ -40,6 +42,7 @@ public static class CreateOrganisationExtensions
             CompaniesHouseNumber = Normalise(request.CompaniesHouseNumber)?.ToUpperInvariant(),
             RegulatorNation = Normalise(request.RegulatorNation)!,
             OrganisationTypeId = organisationTypeId,
+            ValidFrom = validFrom,
         };
 
         var addressesByParts = new Dictionary<AddressParts, Address>();
@@ -69,6 +72,7 @@ public static class CreateOrganisationExtensions
                         AddressId = address.Id,
                         Address = address,
                         UsageTypeId = usageTypeId,
+                        ValidFrom = validFrom,
                     }
                 );
             }
@@ -107,8 +111,8 @@ public static class CreateOrganisationExtensions
                 CompaniesHouseNumber = organisation.CompaniesHouseNumber,
                 RegulatorNation = organisation.RegulatorNation.FromJsonValue<RegulatorNation>(),
                 OrganisationType = organisationType.Code,
-                ValidFrom = AsUtc(organisation.ValidFrom),
-                ValidTo = organisation.ValidTo is { } validTo ? AsUtc(validTo) : null,
+                ValidFrom = organisation.ValidFrom,
+                ValidTo = organisation.ValidTo,
                 CreatedAt = AsUtc(organisation.CreatedAt),
                 UpdatedAt = AsUtc(organisation.UpdatedAt),
                 Addresses = addresses,
@@ -158,8 +162,8 @@ public static class CreateOrganisationExtensions
             : string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
     }
 
-    // Npgsql reads timestamptz as UTC, and TimestampInterceptor writes UTC; the kind is set
-    // explicitly so an unspecified kind is never taken as local time
+    // Npgsql reads created_at and updated_at as UTC, and TimestampInterceptor writes UTC; the kind
+    // is set explicitly so an unspecified kind is never taken as local time
     private static DateTimeOffset AsUtc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
 
     /// <summary>
