@@ -240,8 +240,9 @@ public class OrganisationSchemaTests : IntegrationTestBase
         await save.Should().NotThrowAsync();
     }
 
+    // The check constraint rejects a row whose valid_to is earlier than its valid_from
     [Fact]
-    public async Task Organisation_WithValidToBeforeValidFrom_IsRejectedByCheckConstraint()
+    public async Task OrganisationValidToBeforeValidFrom_IsRejectedByCheckConstraint()
     {
         await using var provider = BuildServiceProvider();
         var organisation = NewOrganisation(CompaniesHouseNumbers.Generate());
