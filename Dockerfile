@@ -4,7 +4,7 @@ ARG PORT=8085
 #  - Defra .NET 10 development image, as in the CDP .NET backend template
 #  - tag and digest written out rather than through an ARG, so Dependabot can update them
 #    (it does not resolve ARGs in FROM lines); the -dotnet10.0 suffix keeps it on .NET 10
-FROM defradigital/dotnetcore-development:2.1.10-dotnet10.0@sha256:4ffb71cb9c2cae3f42915bc982f176fa757c46bc44a8064ba130a9a37a2c23fb AS build
+FROM defradigital/dotnetcore-development:2.1.11-dotnet10.0@sha256:d0d8b4898e03bf4422b8a75774ce33c6a5bde6d5b64a802d3ee05d780b7be03f AS build
 
 # The image runs as the non-root dotnet user. Sources go in their own folder, not straight into
 #   /home/dotnet, so that csharpier does not check the NuGet cache and tools stored there.
@@ -44,7 +44,7 @@ RUN dotnet publish src/Api -c Release -warnaserror -o /home/dotnet/publish /p:Us
 
 # Final production image
 #  - Defra .NET 10 runtime image (Alpine); pinned as for the build stage, at the same version
-FROM defradigital/dotnetcore:2.1.10-dotnet10.0@sha256:e1d6bf55e7574915abe1ca899dd9739febfa0c77ce4ca100937ad181c4de9e9e AS production
+FROM defradigital/dotnetcore:2.1.11-dotnet10.0@sha256:7898c757137140c1d162227b3fcee8590dee4adac2b7b03c6723e53407409feb AS production
 
 # Add curl to template.
 # CDP PLATFORM HEALTHCHECK REQUIREMENT
