@@ -20,5 +20,10 @@
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
     <PackageReference Include="Verify.XunitV3" Version="32.0.1" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <!--
+      Added due to https://github.com/advisories/GHSA-jhxf-6qff-p2jg: System.IdentityModel.Tokens.Jwt 8.25.0
+      brings Microsoft.Bcl.Cryptography 10.0.2. Remove once it depends on the fixed version.
+    -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 </Project>
