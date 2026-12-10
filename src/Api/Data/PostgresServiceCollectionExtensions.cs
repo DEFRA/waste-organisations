@@ -81,6 +81,10 @@ public static class PostgresServiceCollectionExtensions
                 Port = options.Port,
                 Database = options.DatabaseName,
                 Username = options.User,
+                // The default, Prefer, loads libgssapi_krb5.so.2 to try GSS encryption on every
+                // new connection, and the Alpine image does not have it. SslMode below decides
+                // the encryption instead
+                GssEncryptionMode = GssEncryptionMode.Disable,
             },
         };
 
