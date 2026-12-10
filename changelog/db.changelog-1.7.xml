@@ -70,3 +70,4 @@
     <tagDatabase tag="v1.7.0" />
   </changeSet>
 </databaseChangeLog>
+<!-- End of changelog for version 1.7 - to trigger database migration-->
