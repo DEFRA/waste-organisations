@@ -4,7 +4,10 @@
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
 >
-  <!-- The rollback adds the changelog 1.1 checks again; it runs last, once the columns are timestamptz again -->
+  <!-- The rollback adds the changelog 1.1 checks again; it runs last, once the columns are timestamptz again.
+       A row stored with valid_to equal to valid_from, which the 1.7 checks allow, rolls back to the same
+       midnight for both and fails the > check, so such rows need their valid_to moved before a rollback.
+       Nothing writes valid_to on these tables yet -->
   <changeSet id="1.7-drop-ck-valid-to" author="waste-organisations">
     <sql>
       ALTER TABLE organisation DROP CONSTRAINT ck_organisation_valid_to;
