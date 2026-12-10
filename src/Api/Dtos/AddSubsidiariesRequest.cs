@@ -18,6 +18,6 @@ public record AddSubsidiariesRequest
     [JsonPropertyName(SubsidiariesMember)]
     [Required]
     [MinLength(1, ErrorMessage = "The {0} field must hold at least one item.")]
-    [MaxLength(MaxSubsidiaries, ErrorMessage = "The {0} field must hold at most 100 items.")]
+    [MaxLength(MaxSubsidiaries, ErrorMessage = "The {0} field must hold at most {1} items.")]
     public List<SubsidiaryRequest>? Subsidiaries { get; init; }
 }
