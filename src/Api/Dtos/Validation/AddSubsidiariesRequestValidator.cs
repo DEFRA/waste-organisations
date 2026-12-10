@@ -3,7 +3,8 @@ namespace Defra.WasteOrganisations.Api.Dtos.Validation;
 /// <summary>
 /// Validates an <see cref="AddSubsidiariesRequest"/> for the parent organisation of the path and
 /// returns every error keyed by the JSON path of the failing member, such as
-/// <c>subsidiaries[1].joinerDate</c>, ready for <c>TypedResults.ValidationProblem</c>.
+/// <c>subsidiaries[1].joinerDate</c>, ready for <c>TypedResults.ValidationProblem</c>. A request
+/// over the item limit gets the <c>subsidiaries</c> error only, and its items are not validated.
 /// </summary>
 public static class AddSubsidiariesRequestValidator
 {
@@ -12,6 +13,10 @@ public static class AddSubsidiariesRequestValidator
         var errors = new Dictionary<string, List<string>>();
 
         JsonPathValidator.ValidateNode(request, "", errors);
+
+        // An oversized request costs no per-item work (spec 0015, Decisions)
+        if (request.Subsidiaries?.Count > AddSubsidiariesRequest.MaxSubsidiaries)
+            return JsonPathValidator.ToResult(errors);
 
         var subsidiaries = request.Subsidiaries ?? [];
         var earlierIds = new HashSet<Guid>();

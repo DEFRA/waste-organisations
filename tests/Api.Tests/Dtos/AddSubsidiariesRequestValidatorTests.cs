@@ -21,6 +21,58 @@ public class AddSubsidiariesRequestValidatorTests
             ParentId
         );
 
+    private static SubsidiaryRequest[] ValidSubsidiaries(int count) =>
+        [.. Enumerable.Range(0, count).Select(_ => Subsidiary(Guid.CreateVersion7().ToString(), "2026-09-01"))];
+
+    private static readonly Dictionary<string, string[]> LimitError = new()
+    {
+        ["subsidiaries"] = ["The subsidiaries field must hold at most 100 items."],
+    };
+
+    [Fact]
+    public void Validate_OneHundredValidItems_ShouldHaveNoErrors()
+    {
+        Validate(ValidSubsidiaries(100)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Validate_OneHundredAndOneValidItems_ShouldReportTheLimitOnly()
+    {
+        Validate(ValidSubsidiaries(101)).Should().BeEquivalentTo(LimitError);
+    }
+
+    [Fact]
+    public void Validate_OneHundredAndOneInvalidItems_ShouldReportTheLimitOnly()
+    {
+        SubsidiaryRequest?[] invalidItems =
+        [
+            Subsidiary(organisationId: "not-a-guid"),
+            Subsidiary(joinerDate: null),
+            Subsidiary(FirstId),
+            Subsidiary(ParentId.ToString()),
+            null,
+        ];
+        var subsidiaries = Enumerable.Range(0, 101).Select(index => invalidItems[index % invalidItems.Length]!);
+
+        Validate([.. subsidiaries]).Should().BeEquivalentTo(LimitError);
+    }
+
+    [Fact]
+    public void Validate_OneHundredItemsWithOneInvalid_ShouldReportThatItemOnly()
+    {
+        var subsidiaries = ValidSubsidiaries(100);
+        subsidiaries[99] = subsidiaries[99] with { JoinerDate = "2026-13-01" };
+
+        Validate(subsidiaries)
+            .Should()
+            .BeEquivalentTo(
+                new Dictionary<string, string[]>
+                {
+                    ["subsidiaries[99].joinerDate"] = ["The joinerDate field must be a date in the form YYYY-MM-DD."],
+                }
+            );
+    }
+
     [Fact]
     public void Validate_TwoValidItems_ShouldHaveNoErrors()
     {
