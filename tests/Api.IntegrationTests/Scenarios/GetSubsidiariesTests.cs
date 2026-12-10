@@ -11,8 +11,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
 
-// The v2 subsidiaries read against the Compose stack (spec 0012, Tests). Every joiner date is ten days
-// or more in the past, so each case stays true once the read applies the link dates
+// The v2 subsidiaries read against the Compose stack (spec 0012, Tests). Every date is ten days or more
+// from today, so the day's difference between UTC and London cannot change a result
 public class GetSubsidiariesTests : AddSubsidiariesTestBase
 {
     private const string FirstJoinerDate = "2026-09-01";
@@ -80,6 +80,47 @@ public class GetSubsidiariesTests : AddSubsidiariesTestBase
         var subsidiaries = await ShouldGetSubsidiariesAsync(parentId);
 
         subsidiaries.Select(subsidiary => subsidiary.Id).Should().Equal(childId);
+    }
+
+    [Fact]
+    public async Task SubsidiaryWithAFutureJoinerDate_ShouldNotBeListed()
+    {
+        var parentId = await CreateOrganisationAsync();
+        var joinedId = await CreateOrganisationAsync();
+        var joiningId = await CreateOrganisationAsync();
+        var futureJoinerDate = DaysFromToday(10).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        await ShouldAddAsync(parentId, (joinedId, FirstJoinerDate), (joiningId, futureJoinerDate));
+
+        var subsidiaries = await ShouldGetSubsidiariesAsync(parentId);
+
+        subsidiaries.Select(subsidiary => subsidiary.Id).Should().Equal(joinedId);
+    }
+
+    [Fact]
+    public async Task LinkWithAValidTo_ShouldBeListedOnlyWhenItIsInTheFuture()
+    {
+        var parentId = await CreateOrganisationAsync();
+        var endedId = await CreateOrganisationAsync();
+        var endingId = await CreateOrganisationAsync();
+        await StoreLinkAsync(parentId, endedId, DaysFromToday(-60), DaysFromToday(-10));
+        await StoreLinkAsync(parentId, endingId, DaysFromToday(-60), DaysFromToday(10));
+
+        var subsidiaries = await ShouldGetSubsidiariesAsync(parentId);
+
+        subsidiaries.Select(subsidiary => subsidiary.Id).Should().Equal(endingId);
+    }
+
+    [Fact]
+    public async Task ParentWhoseOnlyLinkIsNotActive_ShouldBeOkWithAnEmptyList()
+    {
+        var parentId = await CreateOrganisationAsync();
+        await StoreLinkAsync(parentId, await CreateOrganisationAsync(), DaysFromToday(-60), DaysFromToday(-10));
+
+        var response = await GetSubsidiariesAsync(parentId);
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, content);
+        content.Should().Be("""{"subsidiaries":[]}""");
     }
 
     [Fact]
@@ -222,8 +263,14 @@ public class GetSubsidiariesTests : AddSubsidiariesTestBase
         response.StatusCode.Should().Be(HttpStatusCode.Created, content);
     }
 
-    // Stored directly, since spec 0013 makes the add refuse a link under a subsidiary (spec 0012, Decisions)
-    private static async Task StoreLinkAsync(Guid parentId, Guid childId)
+    // Stored directly, since spec 0013 makes the add refuse a link under a subsidiary (spec 0012, Decisions),
+    // and the add cannot store a valid_to with no replacement
+    private static async Task StoreLinkAsync(
+        Guid parentId,
+        Guid childId,
+        DateOnly? validFrom = null,
+        DateOnly? validTo = null
+    )
     {
         await using var provider = BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -235,11 +282,14 @@ public class GetSubsidiariesTests : AddSubsidiariesTestBase
                 ParentOrganisationId = parentId,
                 ChildOrganisationId = childId,
                 Service = WasteServiceCodes.Rpd,
-                ValidFrom = DateOnly.Parse(FirstJoinerDate, CultureInfo.InvariantCulture),
+                ValidFrom = validFrom ?? DateOnly.Parse(FirstJoinerDate, CultureInfo.InvariantCulture),
+                ValidTo = validTo,
             }
         );
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
+
+    private static DateOnly DaysFromToday(int days) => DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days);
 
     // Postgres orders uuid values by their bytes, which is the ordinal order of their lower-case text
     private static Guid[] InPostgresUuidOrder(params Guid[] ids) =>

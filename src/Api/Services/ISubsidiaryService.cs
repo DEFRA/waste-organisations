@@ -33,7 +33,8 @@ public interface ISubsidiaryService
     /// Returns null when no organisation has <paramref name="organisationId"/>. Otherwise returns
     /// the organisations linked to it as subsidiaries in <paramref name="service"/>, each once,
     /// with its organisation type and current addresses, in ascending order of id; the list may be
-    /// empty.
+    /// empty. Only links active on today's date in London count (spec 0012, Which links are
+    /// returned).
     /// </summary>
     Task<IReadOnlyList<Organisation>?> GetAsync(
         Guid organisationId,

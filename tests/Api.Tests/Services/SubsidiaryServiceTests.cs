@@ -1,10 +1,17 @@
+using System.Data;
+using System.Data.Common;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Services;
+using Defra.WasteOrganisations.Api.Utils;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Npgsql;
+using NSubstitute;
 
 namespace Defra.WasteOrganisations.Api.Tests.Services;
 
@@ -18,6 +25,7 @@ public class SubsidiaryServiceTests
     private static readonly Guid ParentId = Guid.CreateVersion7();
     private static readonly DateOnly FirstJoinerDate = new(2026, 9, 1);
     private static readonly DateOnly SecondJoinerDate = new(2025, 4, 30);
+    private static readonly DateOnly LondonDate = new(2026, 7, 1);
     private const string ExternalSubsidiaryId = "SUB-0001";
 
     private FakeContext Context { get; } = new();
@@ -1229,6 +1237,14 @@ public class SubsidiaryServiceTests
     }
 
     [Fact]
+    public async Task GetAsync_WhenTheParentIsStored_ShouldReadTheSubsidiariesForTheClockDate()
+    {
+        await GetAsync();
+
+        Subject.SubsidiaryLookupDates.Should().Equal(LondonDate);
+    }
+
+    [Fact]
     public async Task GetAsync_WithNoSubsidiaries_ShouldGiveAnEmptyList()
     {
         var result = await GetAsync();
@@ -1240,7 +1256,7 @@ public class SubsidiaryServiceTests
     [Fact]
     public void SubsidiariesOf_ShouldReadTheParentAndServiceInIdOrder()
     {
-        var sql = Subject.SubsidiariesOfSql(ParentId, Service);
+        var sql = Subject.SubsidiariesOfSql(ParentId, Service, LondonDate);
 
         sql.Should().MatchRegex(@"\.parent_organisation_id = @\w+");
         sql.Should().MatchRegex(@"\.service = @\w+");
@@ -1248,7 +1264,72 @@ public class SubsidiaryServiceTests
         // The collection include orders the SQL by id on its own, so only the query proves the order.
         // This checks the query's shape, not its result: a harmless rewrite of the query, such as
         // moving the OrderBy or renaming its lambda parameter, fails it, and is expected to update it
-        Subject.SubsidiariesOfExpression(ParentId, Service).Should().MatchRegex(@"\.OrderBy\((\w+) => \1\.Id\)");
+        Subject
+            .SubsidiariesOfExpression(ParentId, Service, LondonDate)
+            .Should()
+            .MatchRegex(@"\.OrderBy\((\w+) => \1\.Id\)");
+    }
+
+    [Theory]
+    [InlineData(-60, null, true)]
+    [InlineData(0, null, true)]
+    [InlineData(1, null, false)]
+    [InlineData(-60, 1, true)]
+    [InlineData(0, 1, true)]
+    [InlineData(-60, 0, false)]
+    [InlineData(-60, -1, false)]
+    [InlineData(-10, -10, false)]
+    [InlineData(0, 0, false)]
+    [InlineData(10, 10, false)]
+    public void ActiveOn_ShouldFollowTheLinkDates(
+        int validFromDaysAfterLondonDate,
+        int? validToDaysAfterLondonDate,
+        bool active
+    )
+    {
+        var childId = Guid.CreateVersion7();
+        var validFrom = LondonDate.AddDays(validFromDaysAfterLondonDate);
+        var link = validToDaysAfterLondonDate is { } validToDays
+            ? EndedLink(childId, ParentId, validFrom, LondonDate.AddDays(validToDays))
+            : StoredLink(new(childId, validFrom), ParentId);
+
+        TestService.IsActiveOn(link, LondonDate).Should().Be(active);
+    }
+
+    [Fact]
+    public void SubsidiariesOf_ShouldReadOnlyLinksActiveOnTheDate()
+    {
+        var sql = Subject.SubsidiariesOfSql(ParentId, Service, LondonDate);
+        const string validFromCondition = @"\.valid_from <= (@\w+)";
+        // The current-address include has its own valid_to IS NULL, so tie this one to the link's > test
+        const string validToCondition = @"\((\w+)\.valid_to IS NULL OR \1\.valid_to > (@\w+)\)";
+        var londonDateText = LondonDate.ToString(CultureInfo.InvariantCulture);
+
+        sql.Should().MatchRegex(validFromCondition);
+        sql.Should().MatchRegex(validToCondition);
+        var validFromParameter = Regex.Match(sql, validFromCondition).Groups[1].Value;
+        var validToParameter = Regex.Match(sql, validToCondition).Groups[2].Value;
+        sql.Should().Contain($"-- {validFromParameter}='{londonDateText}'");
+        sql.Should().Contain($"-- {validToParameter}='{londonDateText}'");
+    }
+
+    [Fact]
+    public async Task FindSubsidiariesAsync_ShouldSendTheParentServiceAndDate()
+    {
+        var commands = new RecordingCommandInterceptor();
+        await using var context = new PostgresDbContext(
+            new DbContextOptionsBuilder<PostgresDbContext>()
+                .UseNpgsql("Host=127.0.0.1;Database=waste_organisations")
+                .AddInterceptors(new NoOpenConnectionInterceptor(), commands)
+                .Options
+        );
+        var service = new QueryService(context);
+
+        var subsidiaries = await service.FindAsync(ParentId, Service, LondonDate);
+
+        subsidiaries.Should().BeEmpty();
+        var parameters = commands.Commands.Should().ContainSingle().Subject;
+        parameters.Should().Contain(ParentId).And.Contain(Service).And.Contain(LondonDate);
     }
 
     [Fact]
@@ -1352,6 +1433,46 @@ public class SubsidiaryServiceTests
             new PostgresException("Failed", "ERROR", "ERROR", sqlState, constraintName: constraintName)
         );
 
+    // Runs the real look-up: the connection is never opened and each command reads no rows, so the
+    // parameters the look-up sends can be checked without a database. The SQL itself is checked
+    // through ToQueryString in SubsidiariesOf_ShouldReadOnlyLinksActiveOnTheDate
+    private sealed class QueryService(PostgresDbContext context)
+        : SubsidiaryService(context, Substitute.For<ILogger<SubsidiaryService>>(), Substitute.For<ILondonClock>())
+    {
+        public Task<List<Organisation>> FindAsync(Guid parentId, string service, DateOnly date) =>
+            FindSubsidiariesAsync(parentId, service, date, TestContext.Current.CancellationToken);
+    }
+
+    private sealed class NoOpenConnectionInterceptor : DbConnectionInterceptor
+    {
+        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(
+            DbConnection connection,
+            ConnectionEventData eventData,
+            InterceptionResult result,
+            CancellationToken cancellationToken = default
+        ) => ValueTask.FromResult(InterceptionResult.Suppress());
+    }
+
+    private sealed class RecordingCommandInterceptor : DbCommandInterceptor
+    {
+        /// <summary>The parameter values of each command, in call order.</summary>
+        public List<List<object?>> Commands { get; } = [];
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default
+        )
+        {
+            Commands.Add(command.Parameters.Cast<DbParameter>().Select(parameter => parameter.Value).ToList());
+
+            return ValueTask.FromResult(
+                InterceptionResult<DbDataReader>.SuppressWithResult(new DataTable().CreateDataReader())
+            );
+        }
+    }
+
     private sealed class FakeContext()
         : PostgresDbContext(
             new DbContextOptionsBuilder<PostgresDbContext>()
@@ -1395,7 +1516,8 @@ public class SubsidiaryServiceTests
         ) => Entries.Add((logLevel, formatter(state, exception)));
     }
 
-    private sealed class TestService(FakeContext context, RecordingLogger logger) : SubsidiaryService(context, logger)
+    private sealed class TestService(FakeContext context, RecordingLogger logger)
+        : SubsidiaryService(context, logger, LondonClockOn(LondonDate))
     {
         private readonly FakeContext _context = context;
 
@@ -1431,8 +1553,21 @@ public class SubsidiaryServiceTests
         /// <summary>The parent id and service of each subsidiaries look-up, in call order.</summary>
         public List<(Guid ParentId, string Service)> SubsidiaryLookups { get; } = [];
 
+        /// <summary>The date of each subsidiaries look-up, in call order.</summary>
+        public List<DateOnly> SubsidiaryLookupDates { get; } = [];
+
         /// <summary>The number of parent and subsidiary organisation look-ups.</summary>
         public int OrganisationLookupCount { get; private set; }
+
+        private static ILondonClock LondonClockOn(DateOnly date)
+        {
+            var londonClock = Substitute.For<ILondonClock>();
+            londonClock.Today.Returns(date);
+
+            return londonClock;
+        }
+
+        public static bool IsActiveOn(Subsidiary link, DateOnly date) => ActiveOn(date).Compile()(link);
 
         public string LinksThatCoverADateSql(string service) => LinksThatCoverADate(service).ToQueryString();
 
@@ -1445,11 +1580,11 @@ public class SubsidiaryServiceTests
         public string ParentAsChildLinksSql(string service, Guid organisationId) =>
             ParentAsChildLinks(service, organisationId).ToQueryString();
 
-        public string SubsidiariesOfSql(Guid parentId, string service) =>
-            SubsidiariesOf(parentId, service).ToQueryString();
+        public string SubsidiariesOfSql(Guid parentId, string service, DateOnly date) =>
+            SubsidiariesOf(parentId, service, date).ToQueryString();
 
-        public string SubsidiariesOfExpression(Guid parentId, string service) =>
-            SubsidiariesOf(parentId, service).Expression.ToString();
+        public string SubsidiariesOfExpression(Guid parentId, string service, DateOnly date) =>
+            SubsidiariesOf(parentId, service, date).Expression.ToString();
 
         protected override Task<bool> OrganisationExistsAsync(Guid id, CancellationToken cancellationToken)
         {
@@ -1483,10 +1618,12 @@ public class SubsidiaryServiceTests
         protected override Task<List<Organisation>> FindSubsidiariesAsync(
             Guid parentId,
             string service,
+            DateOnly date,
             CancellationToken cancellationToken
         )
         {
             SubsidiaryLookups.Add((parentId, service));
+            SubsidiaryLookupDates.Add(date);
 
             return Task.FromResult(SubsidiaryOrganisations.ToList());
         }
