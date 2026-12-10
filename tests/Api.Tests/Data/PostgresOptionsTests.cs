@@ -89,6 +89,24 @@ public class PostgresOptionsTests(ApiWebApplicationFactory factory) : IClassFixt
         connectionString.SslMode.Should().Be(SslMode.Prefer);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DataSourceShouldDisableGssEncryption(bool useIamAuthentication)
+    {
+        // The default, Prefer, loads libgssapi_krb5.so.2 on every new connection, and the
+        // Alpine production image does not have it
+        using var provider = BuildProvider(settings =>
+            settings[UseIamAuthenticationKey] = useIamAuthentication.ToString()
+        );
+
+        var connectionString = new NpgsqlConnectionStringBuilder(
+            provider.GetRequiredService<NpgsqlDataSource>().ConnectionString
+        );
+
+        connectionString.GssEncryptionMode.Should().Be(GssEncryptionMode.Disable);
+    }
+
     [Fact]
     public void WhenHealthCheckFailureStatusNotSet_ShouldDefaultToDegraded()
     {
