@@ -541,12 +541,13 @@
         "type": "object",
         "properties": {
           "subsidiaries": {
+            "maxItems": 100,
             "minItems": 1,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SubsidiaryRequest"
             },
-            "description": "One or more subsidiaries, with no upper limit. An `organisationId` may appear in one\nitem only."
+            "description": "One to 100 subsidiaries. An `organisationId` may appear in one item only."
           }
         },
         "description": "The body of `POST /organisations/{id}/subsidiaries/{service}`: the organisations to link\nto the parent of the path as its subsidiaries in the service of the path."

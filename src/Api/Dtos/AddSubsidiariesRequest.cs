@@ -10,13 +10,14 @@ namespace Defra.WasteOrganisations.Api.Dtos;
 public record AddSubsidiariesRequest
 {
     internal const string SubsidiariesMember = "subsidiaries";
+    internal const int MaxSubsidiaries = 100;
 
     /// <summary>
-    /// One or more subsidiaries, with no upper limit. An <c>organisationId</c> may appear in one
-    /// item only.
+    /// One to 100 subsidiaries. An <c>organisationId</c> may appear in one item only.
     /// </summary>
     [JsonPropertyName(SubsidiariesMember)]
     [Required]
     [MinLength(1, ErrorMessage = "The {0} field must hold at least one item.")]
+    [MaxLength(MaxSubsidiaries, ErrorMessage = "The {0} field must hold at most {1} items.")]
     public List<SubsidiaryRequest>? Subsidiaries { get; init; }
 }
