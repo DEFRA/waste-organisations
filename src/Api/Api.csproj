@@ -45,7 +45,7 @@
       brings Microsoft.Bcl.Cryptography 10.0.2 and Serilog.Settings.Configuration 11.0.1 brings
       System.Text.Json 11.0.0. Remove both once those packages depend on the fixed versions.
     -->
-    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <PackageReference Include="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
 
