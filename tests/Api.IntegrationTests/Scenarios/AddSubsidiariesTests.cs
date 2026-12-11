@@ -28,6 +28,14 @@ public class AddSubsidiariesTests : AddSubsidiariesTestBase
     {
         ["SubsidiariesMissing"] = new((_, _) => new JsonObject(), ["subsidiaries"]),
         ["SubsidiariesEmpty"] = new((_, _) => new JsonObject { ["subsidiaries"] = new JsonArray() }, ["subsidiaries"]),
+        ["SubsidiariesOverTheLimit"] = new(
+            (_, childId) =>
+                Items([
+                    Item(childId.ToString()),
+                    .. Enumerable.Range(0, 100).Select(_ => Item(Guid.CreateVersion7().ToString())),
+                ]),
+            ["subsidiaries"]
+        ),
         ["OrganisationIdMissing"] = new(
             (_, _) => Items(new JsonObject { ["joinerDate"] = "2026-09-01" }),
             ["subsidiaries[0].organisationId"]

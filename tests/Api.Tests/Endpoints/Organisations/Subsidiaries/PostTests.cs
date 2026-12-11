@@ -223,6 +223,45 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
         await ShouldNotHaveCalledTheService();
     }
 
+    [Fact]
+    public async Task WhenOneHundredSubsidiaries_ShouldBeCreated()
+    {
+        GivenTheServiceReturns(Added());
+
+        var response = await SendPost(s_parentId.ToString(), "rpd", SubsidiariesOfCount(100));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        await MockSubsidiaryService
+            .Received(1)
+            .AddAsync(
+                s_parentId,
+                "rpd",
+                Arg.Is<IReadOnlyList<SubsidiaryToAdd>>(items => items.Count == 100),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task WhenOverOneHundredSubsidiaries_ShouldBeValidationProblemAndNotCallTheService()
+    {
+        var response = await SendPost(s_parentId.ToString(), "rpd", SubsidiariesOfCount(101));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (response.Content.Headers.ContentType?.MediaType).Should().Be("application/problem+json");
+        var problem = await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(
+            TestContext.Current.CancellationToken
+        );
+        problem!
+            .Errors.Should()
+            .BeEquivalentTo(
+                new Dictionary<string, string[]>
+                {
+                    ["subsidiaries"] = ["The subsidiaries field must hold at most 100 items."],
+                }
+            );
+        await ShouldNotHaveCalledTheService();
+    }
+
     [Theory]
     [InlineData("{\"subsidiaries\": ")]
     [InlineData(
@@ -371,6 +410,15 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
                 new { organisationId = s_firstId.ToString(), joinerDate = "2026-09-01" },
                 new { organisationId = s_secondId.ToString(), joinerDate = "2026-10-15" },
             },
+        };
+
+    private static object SubsidiariesOfCount(int count) =>
+        new
+        {
+            subsidiaries = Enumerable
+                .Range(0, count)
+                .Select(_ => new { organisationId = Guid.CreateVersion7().ToString(), joinerDate = "2026-09-01" })
+                .ToArray(),
         };
 
     private static SubsidiariesAdded Added() =>
