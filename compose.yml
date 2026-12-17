@@ -30,7 +30,7 @@ services:
       # The image has no PostgreSQL JDBC driver, so it is added here. Dependabot does not
       # see an image inside dockerfile_inline: bump the tag and digest by hand.
       dockerfile_inline: |
-        FROM liquibase/liquibase:5.0.4@sha256:060f96efff4811ccf03957ff3160f21ea04139b89940640f8ad54a065cdc6906
+        FROM liquibase/liquibase:5.0.5@sha256:215960c6d9530618ebd13d89fdd350df624b99c6f553d91a8ca4656baea2df1f
         RUN lpm add postgresql --global
     depends_on:
       postgres:
