@@ -531,6 +531,9 @@ public class SubsidiaryServiceTests
         Context.Saves[0].Should().OnlyContain(entry => entry.State == EntityState.Modified);
         Context.Saves[0].Select(entry => entry.Link).Should().Equal(storedLinks, ReferenceEquals);
         storedLinks.Should().OnlyContain(link => link.ValidTo == FirstJoinerDate);
+        Logger.Entries.Should().HaveCount(2);
+        Logger.Entries[0].Message.Should().Contain("Ended 2 links to other parents");
+        Logger.Entries[1].Message.Should().Contain("Linked 1 ");
     }
 
     [Fact]
