@@ -534,6 +534,54 @@ public class SubsidiaryServiceTests
     }
 
     [Fact]
+    public async Task AddAsync_WhenAnUpdatedItemOverlapsAnEndedLinkToAnotherParent_ShouldEndBothAndKeepTheExternalId()
+    {
+        var subsidiaries = StoredSubsidiaries(SecondJoinerDate);
+        var childId = subsidiaries[0].OrganisationId;
+        var currentLink = StoredLink(new(childId, FirstJoinerDate), ParentId);
+        currentLink.ExternalSubsidiaryId = ExternalSubsidiaryId;
+        var otherParentLink = EndedLink(
+            childId,
+            Guid.CreateVersion7(),
+            SecondJoinerDate.AddDays(-60),
+            SecondJoinerDate.AddDays(30)
+        );
+        Subject.SubsidiaryLinkLookups.Enqueue([currentLink, otherParentLink]);
+
+        var result = await AddAsync(subsidiaries);
+
+        var updated = result.Should().BeOfType<SubsidiariesAdded>().Which.Subsidiaries.Should().ContainSingle().Subject;
+        updated.Status.Should().Be(SubsidiaryStatus.Updated);
+        updated.Link.ExternalSubsidiaryId.Should().Be(ExternalSubsidiaryId);
+        Context.Saves[0].Should().OnlyContain(entry => entry.State == EntityState.Modified);
+        Context.Saves[0].Select(entry => entry.Link).Should().Equal([currentLink, otherParentLink], ReferenceEquals);
+        otherParentLink.ValidTo.Should().Be(SecondJoinerDate);
+        currentLink.ValidTo.Should().Be(FirstJoinerDate);
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenUnchanged_ShouldNotEndALinkToAnotherParent()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var childId = subsidiaries[0].OrganisationId;
+        var validTo = FirstJoinerDate.AddDays(30);
+        var otherParentLink = EndedLink(childId, Guid.CreateVersion7(), FirstJoinerDate.AddDays(-60), validTo);
+        Subject.SubsidiaryLinkLookups.Enqueue([StoredLink(subsidiaries[0], ParentId), otherParentLink]);
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiariesAdded>()
+            .Which.Subsidiaries.Should()
+            .ContainSingle()
+            .Which.Status.Should()
+            .Be(SubsidiaryStatus.Unchanged);
+        Context.Saves.Should().BeEmpty();
+        otherParentLink.ValidTo.Should().Be(validTo);
+    }
+
+    [Fact]
     public async Task AddAsync_WhenConflictsAreSentWithNewUnchangedAndUpdatedItems_ShouldGiveEveryConflictAndSaveNothing()
     {
         var otherParentId = Guid.CreateVersion7();
