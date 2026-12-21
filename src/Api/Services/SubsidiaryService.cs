@@ -138,6 +138,15 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
             await context.SaveChangesAsync(cancellationToken);
         }
 
+        var endedLinksToOtherParents = endedLinks.Count(ended => ended.Stored.ParentOrganisationId != organisationId);
+        if (endedLinksToOtherParents > 0)
+            logger.LogInformation(
+                "Ended {EndedLinkCount} links to other parents for subsidiaries of organisation '{OrganisationId}' in service '{Service}'",
+                endedLinksToOtherParents,
+                organisationId,
+                service
+            );
+
         logger.LogInformation(
             "Linked {SubsidiaryCount} subsidiaries to organisation '{OrganisationId}' in service '{Service}'",
             subsidiaries.Count,

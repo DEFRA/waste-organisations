@@ -582,6 +582,48 @@ public class SubsidiaryServiceTests
     }
 
     [Fact]
+    public async Task AddAsync_WhenLinksToOtherParentsAreEnded_ShouldLogOneEntryWithTheirCountAndNoOtherIds()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate, FirstJoinerDate, FirstJoinerDate);
+        var firstOtherParentLink = StoredLink(subsidiaries[0], Guid.CreateVersion7());
+        var secondOtherParentLink = StoredLink(subsidiaries[1], Guid.CreateVersion7());
+        var redatedLink = StoredLink(new(subsidiaries[2].OrganisationId, SecondJoinerDate), ParentId);
+        Subject.SubsidiaryLinkLookups.Enqueue([firstOtherParentLink, secondOtherParentLink, redatedLink]);
+
+        await AddAsync(subsidiaries);
+
+        Logger.Entries.Should().HaveCount(2);
+        var entry = Logger.Entries[0];
+        entry.Level.Should().Be(LogLevel.Information);
+        entry
+            .Message.Should()
+            .Contain("Ended 2 links to other parents")
+            .And.Contain(ParentId.ToString())
+            .And.Contain($"'{Service}'");
+        entry
+            .Message.Should()
+            .NotContain(subsidiaries[0].OrganisationId.ToString())
+            .And.NotContain(subsidiaries[1].OrganisationId.ToString())
+            .And.NotContain(subsidiaries[2].OrganisationId.ToString())
+            .And.NotContain(firstOtherParentLink.ParentOrganisationId.ToString())
+            .And.NotContain(secondOtherParentLink.ParentOrganisationId.ToString());
+        Logger.Entries[1].Message.Should().Contain("Linked 3 ");
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenOnlyLinksToThisParentAreEnded_ShouldNotLogEndedLinks()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var redatedLink = StoredLink(new(subsidiaries[0].OrganisationId, SecondJoinerDate), ParentId);
+        Subject.SubsidiaryLinkLookups.Enqueue([redatedLink]);
+
+        await AddAsync(subsidiaries);
+
+        redatedLink.ValidTo.Should().Be(FirstJoinerDate);
+        Logger.Entries.Should().ContainSingle().Which.Message.Should().Contain("Linked 1 ");
+    }
+
+    [Fact]
     public async Task AddAsync_WhenConflictsAreSentWithNewUnchangedAndUpdatedItems_ShouldGiveEveryConflictAndSaveNothing()
     {
         var otherParentId = Guid.CreateVersion7();
