@@ -340,10 +340,12 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
     [Fact]
     public async Task OneSubsidiaryAddedToTwoParentsConcurrently_ShouldBothBeCreatedAndLeaveOneCurrentLink()
     {
+        var oldParentId = await CreateOrganisationAsync();
         var firstParentId = await CreateOrganisationAsync();
         var secondParentId = await CreateOrganisationAsync();
         var childId = await CreateOrganisationAsync();
-        var body = Subsidiaries((childId, EarlierDate));
+        await ShouldAddAsync(oldParentId, Subsidiaries((childId, EarlierDate)));
+        var body = Subsidiaries((childId, LaterDate));
 
         var responses = await Task.WhenAll(
             AddAsync(firstParentId, WasteServiceCodes.Rpd, body),
@@ -351,10 +353,12 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
         );
 
         foreach (var response in responses)
-            (await ShouldBeAddedAsync(response)).Should().Equal(Response(childId, EarlierJoinerDate, "CREATED"));
+            (await ShouldBeAddedAsync(response)).Should().Equal(Response(childId, LaterJoinerDate, "CREATED"));
         var links = await StoredLinksOfChildAsync(childId);
-        links.Select(link => link.ParentOrganisationId).Should().BeEquivalentTo([firstParentId, secondParentId]);
-        links.Select(link => link.ValidTo).Should().BeEquivalentTo([null, (DateOnly?)EarlierJoinerDate]);
+        links.Single(link => link.ParentOrganisationId == oldParentId).ValidTo.Should().Be(LaterJoinerDate);
+        var newLinks = links.Where(link => link.ParentOrganisationId != oldParentId).ToList();
+        newLinks.Select(link => link.ParentOrganisationId).Should().BeEquivalentTo([firstParentId, secondParentId]);
+        newLinks.Select(link => link.ValidTo).Should().BeEquivalentTo([null, (DateOnly?)LaterJoinerDate]);
     }
 
     // The uncommitted link holds the request's insert after its ended-link save, so the commit
