@@ -474,6 +474,65 @@ public class SubsidiaryServiceTests
         Subject.SavesInTransaction.Should().Be(2);
     }
 
+    [Theory]
+    [InlineData(-60, 1, true)]
+    [InlineData(-60, 0, false)]
+    [InlineData(-60, -1, false)]
+    [InlineData(10, 10, false)]
+    public async Task AddAsync_WhenAnEndedLinkToAnotherParentExists_ShouldEndItOnlyWhenItOverlaps(
+        int validFromDaysAfterJoinerDate,
+        int validToDaysAfterJoinerDate,
+        bool overlaps
+    )
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var validTo = FirstJoinerDate.AddDays(validToDaysAfterJoinerDate);
+        var endedLink = EndedLink(
+            subsidiaries[0].OrganisationId,
+            Guid.CreateVersion7(),
+            FirstJoinerDate.AddDays(validFromDaysAfterJoinerDate),
+            validTo
+        );
+        Subject.SubsidiaryLinkLookups.Enqueue([endedLink]);
+
+        var result = await AddAsync(subsidiaries);
+
+        var added = result.Should().BeOfType<SubsidiariesAdded>().Which.Subsidiaries.Should().ContainSingle().Subject;
+        added.Status.Should().Be(SubsidiaryStatus.Created);
+        endedLink.ValidTo.Should().Be(overlaps ? FirstJoinerDate : validTo);
+        if (overlaps)
+            Context.Saves[0].Should().Equal((endedLink, EntityState.Modified));
+        else
+            Changes(Context.Saves.Should().ContainSingle().Subject).Should().Equal((added.Link, EntityState.Added));
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenLinksToThisParentAndTwoOtherParentsOverlap_ShouldEndThemAll()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var childId = subsidiaries[0].OrganisationId;
+        List<Subsidiary> storedLinks =
+        [
+            EndedLink(childId, ParentId, FirstJoinerDate.AddDays(-90), FirstJoinerDate.AddDays(10)),
+            EndedLink(childId, Guid.CreateVersion7(), FirstJoinerDate.AddDays(-30), FirstJoinerDate.AddDays(20)),
+            StoredLink(new(childId, FirstJoinerDate.AddDays(-10)), Guid.CreateVersion7()),
+        ];
+        Subject.SubsidiaryLinkLookups.Enqueue(storedLinks);
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiariesAdded>()
+            .Which.Subsidiaries.Should()
+            .ContainSingle()
+            .Which.Status.Should()
+            .Be(SubsidiaryStatus.Created);
+        Context.Saves[0].Should().OnlyContain(entry => entry.State == EntityState.Modified);
+        Context.Saves[0].Select(entry => entry.Link).Should().Equal(storedLinks, ReferenceEquals);
+        storedLinks.Should().OnlyContain(link => link.ValidTo == FirstJoinerDate);
+    }
+
     [Fact]
     public async Task AddAsync_WhenConflictsAreSentWithNewUnchangedAndUpdatedItems_ShouldGiveEveryConflictAndSaveNothing()
     {
