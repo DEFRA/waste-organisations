@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using AwesomeAssertions;
@@ -11,7 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
 
 // The v2 add-subsidiaries against stored links (spec 0010, Tests: Jira Scenarios 4 to 6, 9 and 10,
-// and concurrent requests; spec 0013, Jira Scenarios 9 to 13), against the Compose stack
+// and concurrent requests; spec 0013, Jira Scenarios 9 to 13; spec 0016, Jira Scenarios 1 to 5 and 10),
+// against the Compose stack
 public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
 {
     private const string EarlierDate = "2026-09-01";
@@ -155,6 +157,30 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
         var links = await StoredLinksOfChildAsync(childId);
         links.Should().HaveCount(2);
         ShouldBeTheOnlyCurrentLink(links, secondParentId, LaterJoinerDate);
+    }
+
+    [Theory]
+    [InlineData(EarlierDate, LaterDate)]
+    [InlineData(LaterDate, EarlierDate)]
+    public async Task SubsidiaryOfAnotherParent_ShouldEndThatLinkAndBeCreatedUnderTheNewParent(
+        string firstJoinerDate,
+        string secondJoinerDate
+    )
+    {
+        var firstParentId = await CreateOrganisationAsync();
+        var secondParentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        await ShouldAddAsync(firstParentId, Subsidiaries((childId, firstJoinerDate)));
+        var secondDate = DateOnly.Parse(secondJoinerDate, CultureInfo.InvariantCulture);
+
+        var added = await ShouldAddAsync(secondParentId, Subsidiaries((childId, secondJoinerDate)));
+
+        added.Should().Equal(Response(childId, secondDate, "CREATED"));
+        var links = await StoredLinksOfChildAsync(childId);
+        links.Should().HaveCount(2);
+        links.Single(link => link.ParentOrganisationId == firstParentId).ValidTo.Should().Be(LaterJoinerDate);
+        ShouldBeTheOnlyCurrentLink(links, secondParentId, secondDate);
+        links.Single(link => link.ValidTo is null).ExternalSubsidiaryId.Should().BeNull();
     }
 
     [Fact]
