@@ -152,7 +152,7 @@ public class SubsidiaryExtensionsTests
     {
         var result = new SubsidiaryConflicts([
             new SubsidiaryConflict(ThirdId, SubsidiaryConflictReason.SubsidiaryIsParent, null),
-            new SubsidiaryConflict(FirstId, SubsidiaryConflictReason.HasAnotherParent, SecondId),
+            new SubsidiaryConflict(FirstId, SubsidiaryConflictReason.ParentIsSubsidiary, SecondId),
             new SubsidiaryConflict(SecondId, SubsidiaryConflictReason.ParentIsSubsidiary, ThirdId),
         ]);
 
@@ -165,7 +165,7 @@ public class SubsidiaryExtensionsTests
                 new SubsidiaryConflictResponse
                 {
                     OrganisationId = FirstId,
-                    Reason = "HAS_ANOTHER_PARENT",
+                    Reason = "PARENT_IS_SUBSIDIARY",
                     ParentOrganisationId = SecondId,
                 },
                 new SubsidiaryConflictResponse
@@ -196,14 +196,14 @@ public class SubsidiaryExtensionsTests
     public void ToConflictResponses_WhenSerialised_WithAParentOrganisationId_ShouldGiveIt()
     {
         var result = new SubsidiaryConflicts([
-            new SubsidiaryConflict(FirstId, SubsidiaryConflictReason.HasAnotherParent, SecondId),
+            new SubsidiaryConflict(FirstId, SubsidiaryConflictReason.ParentIsSubsidiary, SecondId),
         ]);
 
         var json = JsonSerializer.SerializeToElement(result.ToConflictResponses());
 
         var item = json[0];
         item.GetProperty("parentOrganisationId").GetString().Should().Be(SecondId.ToString());
-        item.GetProperty("reason").GetString().Should().Be("HAS_ANOTHER_PARENT");
+        item.GetProperty("reason").GetString().Should().Be("PARENT_IS_SUBSIDIARY");
     }
 
     [Fact]

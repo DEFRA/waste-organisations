@@ -1004,19 +1004,18 @@
           },
           "reason": {
             "enum": [
-              "HAS_ANOTHER_PARENT",
               "PARENT_IS_SUBSIDIARY",
               "SUBSIDIARY_IS_PARENT"
             ],
             "type": "string",
-            "description": "Why it cannot be added: `HAS_ANOTHER_PARENT`, `PARENT_IS_SUBSIDIARY` or `SUBSIDIARY_IS_PARENT`."
+            "description": "Why it cannot be added: `PARENT_IS_SUBSIDIARY` or `SUBSIDIARY_IS_PARENT`."
           },
           "parentOrganisationId": {
             "type": [
               "null",
               "string"
             ],
-            "description": "The other parent of the subsidiary for `HAS_ANOTHER_PARENT`, or the parent of the parent for `PARENT_IS_SUBSIDIARY`; otherwise absent.",
+            "description": "The parent of the parent for `PARENT_IS_SUBSIDIARY`; otherwise absent.",
             "format": "uuid"
           }
         },
