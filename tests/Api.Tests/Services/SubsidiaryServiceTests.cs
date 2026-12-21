@@ -445,6 +445,35 @@ public class SubsidiaryServiceTests
         Subject.SavesInTransaction.Should().Be(2);
     }
 
+    [Theory]
+    [InlineData(-60)]
+    [InlineData(0)]
+    [InlineData(10)]
+    public async Task AddAsync_WhenLinkedToAnotherParent_ShouldEndThatLinkAndGiveCreated(
+        int validFromDaysAfterJoinerDate
+    )
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var otherParentLink = StoredLink(subsidiaries[0], Guid.CreateVersion7());
+        var validFrom = FirstJoinerDate.AddDays(validFromDaysAfterJoinerDate);
+        otherParentLink.ValidFrom = validFrom;
+        otherParentLink.ExternalSubsidiaryId = ExternalSubsidiaryId;
+        Subject.SubsidiaryLinkLookups.Enqueue([otherParentLink]);
+
+        var result = await AddAsync(subsidiaries);
+
+        var added = result.Should().BeOfType<SubsidiariesAdded>().Which.Subsidiaries.Should().ContainSingle().Subject;
+        added.Status.Should().Be(SubsidiaryStatus.Created);
+        ShouldBeNewLink(added.Link, subsidiaries[0]);
+        otherParentLink.ValidTo.Should().Be(validFrom > FirstJoinerDate ? validFrom : FirstJoinerDate);
+        otherParentLink.ValidFrom.Should().Be(validFrom);
+        Context.Saves.Should().HaveCount(2);
+        Context.Saves[0].Should().Equal((otherParentLink, EntityState.Modified));
+        Changes(Context.Saves[1]).Should().Equal((added.Link, EntityState.Added));
+        Subject.TransactionCalls.Should().Be(1);
+        Subject.SavesInTransaction.Should().Be(2);
+    }
+
     [Fact]
     public async Task AddAsync_WhenConflictsAreSentWithNewUnchangedAndUpdatedItems_ShouldGiveEveryConflictAndSaveNothing()
     {
