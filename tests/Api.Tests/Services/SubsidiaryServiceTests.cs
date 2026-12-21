@@ -622,6 +622,28 @@ public class SubsidiaryServiceTests
     }
 
     [Fact]
+    public async Task AddAsync_WhenAnItemLinkedToAnotherParentIsAParent_ShouldRefuseItAndEndNothing()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var itemId = subsidiaries[0].OrganisationId;
+        var otherParentLink = StoredLink(new(itemId, FirstJoinerDate.AddDays(-60)), Guid.CreateVersion7());
+        Subject.SubsidiaryLinkLookups.Enqueue([otherParentLink]);
+        Subject.SubsidiaryAsParentLookups.Enqueue([
+            StoredLink(new(Guid.CreateVersion7(), FirstJoinerDate.AddDays(-30)), itemId),
+        ]);
+
+        var result = await AddAsync(subsidiaries);
+
+        result
+            .Should()
+            .BeOfType<SubsidiaryConflicts>()
+            .Which.Conflicts.Should()
+            .Equal(new SubsidiaryConflict(itemId, SubsidiaryConflictReason.SubsidiaryIsParent, null));
+        Context.Saves.Should().BeEmpty();
+        otherParentLink.ValidTo.Should().BeNull();
+    }
+
+    [Fact]
     public async Task AddAsync_WhenRefused_ShouldLogOneEntryWithTheConflictCountAndNoOtherIds()
     {
         var subsidiaries = StoredSubsidiaries(FirstJoinerDate, SecondJoinerDate);
@@ -1027,6 +1049,28 @@ public class SubsidiaryServiceTests
         Changes(Context.Saves[0]).Should().ContainSingle().Which.Should().Be((raced, EntityState.Modified));
         raced.ValidTo.Should().Be(FirstJoinerDate);
         Changes(Context.Saves[1]).Should().ContainSingle().Which.Should().Be((updated.Link, EntityState.Added));
+    }
+
+    [Fact]
+    public async Task AddAsync_WhenTheSaveBreaksTheCurrentLinkIndex_ShouldEndTheOtherParentLinkOfTheSecondLookUpAndGiveCreated()
+    {
+        var subsidiaries = StoredSubsidiaries(FirstJoinerDate);
+        var otherParentId = Guid.CreateVersion7();
+        var raced = StoredLink(subsidiaries[0], otherParentId);
+        Subject.SubsidiaryLinkLookups.Enqueue([]);
+        Subject.SubsidiaryLinkLookups.Enqueue([raced]);
+        Context.Failures.Enqueue(UniqueViolation("ux_subsidiary_current"));
+
+        var result = await AddAsync(subsidiaries);
+
+        var created = result.Should().BeOfType<SubsidiariesAdded>().Which.Subsidiaries.Should().ContainSingle().Subject;
+        created.Status.Should().Be(SubsidiaryStatus.Created);
+        ShouldBeNewLink(created.Link, subsidiaries[0]);
+        Subject.TransactionCalls.Should().Be(1);
+        Context.Saves.Should().HaveCount(2);
+        Changes(Context.Saves[0]).Should().ContainSingle().Which.Should().Be((raced, EntityState.Modified));
+        raced.ValidTo.Should().Be(FirstJoinerDate);
+        Changes(Context.Saves[1]).Should().ContainSingle().Which.Should().Be((created.Link, EntityState.Added));
     }
 
     [Fact]
