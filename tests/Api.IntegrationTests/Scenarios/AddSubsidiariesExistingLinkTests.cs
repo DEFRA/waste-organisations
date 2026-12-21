@@ -335,7 +335,7 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
     }
 
     [Fact]
-    public async Task OneSubsidiaryAddedToTwoParentsConcurrently_ShouldBeCreatedOnceAndConflictOnce()
+    public async Task OneSubsidiaryAddedToTwoParentsConcurrently_ShouldBothBeCreatedAndLeaveOneCurrentLink()
     {
         var firstParentId = await CreateOrganisationAsync();
         var secondParentId = await CreateOrganisationAsync();
@@ -347,39 +347,23 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
             AddAsync(secondParentId, WasteServiceCodes.Rpd, body)
         );
 
-        var created = responses
-            .Should()
-            .ContainSingle(response => response.StatusCode == HttpStatusCode.Created)
-            .Subject;
-        var refused = responses.Single(response => response != created);
-        var winnerId = created == responses[0] ? firstParentId : secondParentId;
-        (await ShouldBeAddedAsync(created)).Should().Equal(Response(childId, EarlierJoinerDate, "CREATED"));
-        (await ShouldBeConflictAsync(refused))
-            .Should()
-            .Equal(
-                new SubsidiaryConflictResponse
-                {
-                    OrganisationId = childId,
-                    Reason = "HAS_ANOTHER_PARENT",
-                    ParentOrganisationId = winnerId,
-                }
-            );
+        foreach (var response in responses)
+            (await ShouldBeAddedAsync(response)).Should().Equal(Response(childId, EarlierJoinerDate, "CREATED"));
         var links = await StoredLinksOfChildAsync(childId);
-        links.Should().ContainSingle();
-        ShouldBeTheOnlyCurrentLink(links, winnerId, EarlierJoinerDate);
+        links.Select(link => link.ParentOrganisationId).Should().BeEquivalentTo([firstParentId, secondParentId]);
+        links.Select(link => link.ValidTo).Should().BeEquivalentTo([null, (DateOnly?)EarlierJoinerDate]);
     }
 
     // The uncommitted link holds the request's insert after its ended-link save, so the commit
     // makes the second save of the request's transaction break ux_subsidiary_current
     [Fact]
-    public async Task DateChangeWithARacedNewSubsidiary_ShouldBeConflictAndKeepTheStoredLink()
+    public async Task DateChangeWithARacedNewSubsidiary_ShouldUpdateAndEndTheRacedLink()
     {
         var firstParentId = await CreateOrganisationAsync();
         var secondParentId = await CreateOrganisationAsync();
         var redatedId = await CreateOrganisationAsync();
         var racedId = await CreateOrganisationAsync();
         await ShouldAddAsync(firstParentId, Subsidiaries((redatedId, EarlierDate)));
-        var linksBefore = await StoredLinksOfChildAsync(redatedId);
 
         await using var provider = BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -414,18 +398,12 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
                 TestContext.Current.CancellationToken
             );
 
-        (await ShouldBeConflictAsync(await request!))
+        (await ShouldBeAddedAsync(await request!))
             .Should()
-            .Equal(
-                new SubsidiaryConflictResponse
-                {
-                    OrganisationId = racedId,
-                    Reason = "HAS_ANOTHER_PARENT",
-                    ParentOrganisationId = secondParentId,
-                }
-            );
-        var linksAfter = await StoredLinksOfChildAsync(redatedId);
-        linksAfter.Should().ContainSingle().And.BeEquivalentTo(linksBefore);
+            .Equal(Response(redatedId, LaterJoinerDate, "UPDATED"), Response(racedId, EarlierJoinerDate, "CREATED"));
+        var racedLinks = await StoredLinksOfChildAsync(racedId);
+        racedLinks.Single(link => link.ParentOrganisationId == secondParentId).ValidTo.Should().Be(EarlierJoinerDate);
+        ShouldBeTheOnlyCurrentLink(racedLinks, firstParentId, EarlierJoinerDate);
     }
 
     private static async Task<SubsidiaryResponse[]> ShouldAddAsync(Guid parentId, object body) =>
