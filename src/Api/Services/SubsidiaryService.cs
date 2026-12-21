@@ -12,11 +12,11 @@ namespace Defra.WasteOrganisations.Api.Services;
 /// Links stored organisations to a parent organisation through the request's
 /// <see cref="PostgresDbContext"/> (spec 0010, Persistence). An item whose current link already has
 /// this parent and joiner date is kept unchanged and is not checked. Every other item is a conflict
-/// when it has a link to another parent that overlaps its joiner date, when the parent is the child
-/// of a link that overlaps its joiner date, or when it is the parent of a link that overlaps its
-/// joiner date (spec 0013, The rules); any conflict stores nothing. Otherwise each such item gets a
-/// new link and ends each link to this parent that overlaps its joiner date (spec 0013, Records for
-/// the same parent), so no two of its links to this parent cover the same date. It also reads the
+/// when the parent is the child of a link that overlaps its joiner date, or when it is the parent of
+/// a link that overlaps its joiner date (spec 0013, The rules); any conflict stores nothing and ends
+/// nothing. Otherwise each such item gets a new link and ends each of its links that overlaps its
+/// joiner date, whatever its parent, so a subsidiary of another parent moves to this parent and no
+/// two of its links cover the same date (spec 0016, The move). It also reads the
 /// organisations linked to a parent as subsidiaries in a service (spec 0012, Persistence); only
 /// links active on today's date in London count (spec 0012, Which links are returned).
 /// </summary>
@@ -123,7 +123,7 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         var endedLinks = outcomes
             .Where(outcome => outcome.Status != SubsidiaryStatus.Unchanged)
             .SelectMany(outcome =>
-                LinksToThisParentThatOverlap(outcome.Link, subsidiaryLinks)
+                LinksThatOverlap(outcome.Link, subsidiaryLinks)
                     .Select(stored => (Stored: stored, JoinerDate: outcome.Link.ValidFrom))
             )
             .ToList();
@@ -148,7 +148,11 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         return new SubsidiariesAdded(outcomes);
     }
 
-    // Called after the conflict check, so a current link here always has this parent
+    /// <summary>
+    /// Created with no external id when there is no current link or it has another parent; unchanged
+    /// when it has this parent and joiner date; otherwise updated with the current link's external id
+    /// (spec 0016, Outcomes).
+    /// </summary>
     private static AddedSubsidiary OutcomeOf(
         SubsidiaryToAdd subsidiary,
         Guid organisationId,
@@ -156,7 +160,10 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         Dictionary<Guid, Subsidiary> currentLinks
     )
     {
-        if (!currentLinks.TryGetValue(subsidiary.OrganisationId, out var current))
+        if (
+            !currentLinks.TryGetValue(subsidiary.OrganisationId, out var current)
+            || current.ParentOrganisationId != organisationId
+        )
             return new AddedSubsidiary(NewLink(organisationId, service, subsidiary), SubsidiaryStatus.Created);
 
         if (current.ValidFrom == subsidiary.JoinerDate)
@@ -168,14 +175,12 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         return new AddedSubsidiary(replacement, SubsidiaryStatus.Updated);
     }
 
-    private static IEnumerable<Subsidiary> LinksToThisParentThatOverlap(
+    private static IEnumerable<Subsidiary> LinksThatOverlap(
         Subsidiary newLink,
         IReadOnlyList<Subsidiary> subsidiaryLinks
     ) =>
         subsidiaryLinks.Where(link =>
-            link.ChildOrganisationId == newLink.ChildOrganisationId
-            && link.ParentOrganisationId == newLink.ParentOrganisationId
-            && Overlaps(link, newLink.ValidFrom)
+            link.ChildOrganisationId == newLink.ChildOrganisationId && Overlaps(link, newLink.ValidFrom)
         );
 
     /// <summary>

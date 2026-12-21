@@ -88,7 +88,8 @@ public enum SubsidiaryConflictReason
 public enum SubsidiaryStatus
 {
     /// <summary>
-    /// A new link was stored.
+    /// A new link was stored: there was no current link, or the current link had another parent and
+    /// was ended.
     /// </summary>
     Created,
 
