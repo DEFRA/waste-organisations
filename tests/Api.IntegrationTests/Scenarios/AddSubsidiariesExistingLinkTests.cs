@@ -172,6 +172,7 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
         var secondParentId = await CreateOrganisationAsync();
         var childId = await CreateOrganisationAsync();
         await ShouldAddAsync(firstParentId, Subsidiaries((childId, firstJoinerDate)));
+        await SetExternalIdOfCurrentLinkAsync(childId, "EXT-FIRST-PARENT");
         var secondDate = DateOnly.Parse(secondJoinerDate, CultureInfo.InvariantCulture);
 
         var added = await ShouldAddAsync(secondParentId, Subsidiaries((childId, secondJoinerDate)));
@@ -179,7 +180,9 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
         added.Should().Equal(Response(childId, secondDate, "CREATED"));
         var links = await StoredLinksOfChildAsync(childId);
         links.Should().HaveCount(2);
-        links.Single(link => link.ParentOrganisationId == firstParentId).ValidTo.Should().Be(LaterJoinerDate);
+        var firstParentLink = links.Single(link => link.ParentOrganisationId == firstParentId);
+        firstParentLink.ValidTo.Should().Be(LaterJoinerDate);
+        firstParentLink.ExternalSubsidiaryId.Should().Be("EXT-FIRST-PARENT");
         ShouldBeTheOnlyCurrentLink(links, secondParentId, secondDate);
         links.Single(link => link.ValidTo is null).ExternalSubsidiaryId.Should().BeNull();
     }
@@ -450,6 +453,19 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
             TestContext.Current.CancellationToken
         );
         currentLink.ValidTo = validTo;
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private static async Task SetExternalIdOfCurrentLinkAsync(Guid childId, string externalSubsidiaryId)
+    {
+        await using var provider = BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<PostgresDbContext>();
+        var currentLink = await context.Subsidiaries.SingleAsync(
+            link => link.ChildOrganisationId == childId && link.ValidTo == null,
+            TestContext.Current.CancellationToken
+        );
+        currentLink.ExternalSubsidiaryId = externalSubsidiaryId;
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
