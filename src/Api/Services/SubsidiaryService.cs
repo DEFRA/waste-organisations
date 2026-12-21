@@ -96,7 +96,7 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
 
         var conflicts = subsidiaries
             .Select(subsidiary =>
-                ConflictOf(subsidiary, organisationId, subsidiaryLinks, currentLinks, parentAsChildLinks, linksAsParent)
+                ConflictOf(subsidiary, organisationId, currentLinks, parentAsChildLinks, linksAsParent)
             )
             .OfType<SubsidiaryConflict>()
             .ToList();
@@ -232,7 +232,6 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
     private static SubsidiaryConflict? ConflictOf(
         SubsidiaryToAdd subsidiary,
         Guid organisationId,
-        IReadOnlyList<Subsidiary> subsidiaryLinks,
         Dictionary<Guid, Subsidiary> currentLinks,
         IReadOnlyList<Subsidiary> parentAsChildLinks,
         IReadOnlyList<Subsidiary> linksAsParent
@@ -241,16 +240,6 @@ public class SubsidiaryService(PostgresDbContext context, ILogger<SubsidiaryServ
         var childId = subsidiary.OrganisationId;
         if (IsUnchanged(subsidiary, organisationId, currentLinks))
             return null;
-
-        var linksToAnotherParent = subsidiaryLinks.Where(link =>
-            link.ChildOrganisationId == childId && link.ParentOrganisationId != organisationId
-        );
-        if (BlockingLink(linksToAnotherParent, subsidiary.JoinerDate) is { } blocking)
-            return new SubsidiaryConflict(
-                childId,
-                SubsidiaryConflictReason.HasAnotherParent,
-                blocking.ParentOrganisationId
-            );
 
         if (BlockingLink(parentAsChildLinks, subsidiary.JoinerDate) is { } parentOfTheParent)
             return new SubsidiaryConflict(
