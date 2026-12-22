@@ -6,7 +6,7 @@
   "subsidiaries": [
     {
       "organisationId": "0199c0f6-1f7a-7c8e-9f3a-5b2d8c4e7a10",
-      "reason": "HAS_ANOTHER_PARENT",
+      "reason": "PARENT_IS_SUBSIDIARY",
       "parentOrganisationId": "0199c0f5-8c7b-7a69-9d3c-2b1a0f9e8d7c"
     },
     {

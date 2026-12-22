@@ -178,7 +178,7 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
     {
         GivenTheServiceReturns(
             new SubsidiaryConflicts([
-                new SubsidiaryConflict(s_firstId, SubsidiaryConflictReason.HasAnotherParent, s_otherParentId),
+                new SubsidiaryConflict(s_firstId, SubsidiaryConflictReason.ParentIsSubsidiary, s_otherParentId),
                 new SubsidiaryConflict(s_secondId, SubsidiaryConflictReason.SubsidiaryIsParent, null),
             ])
         );

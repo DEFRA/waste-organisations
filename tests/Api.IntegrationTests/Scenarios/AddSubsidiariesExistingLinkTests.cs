@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using AwesomeAssertions;
@@ -11,7 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
 
 // The v2 add-subsidiaries against stored links (spec 0010, Tests: Jira Scenarios 4 to 6, 9 and 10,
-// and concurrent requests; spec 0013, Jira Scenarios 9 to 13), against the Compose stack
+// and concurrent requests; spec 0013, Jira Scenarios 9 to 13; spec 0016, Jira Scenarios 1 to 5 and 10),
+// against the Compose stack
 public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
 {
     private const string EarlierDate = "2026-09-01";
@@ -111,19 +113,20 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
     }
 
     [Fact]
-    public async Task DateChangeWithASubsidiaryOfAnotherParent_ShouldBeConflictAndChangeNoRow()
+    public async Task MoveWithASubsidiaryThatIsAParent_ShouldBeConflictAndChangeNoRow()
     {
-        var parentId = await CreateOrganisationAsync();
-        var otherParentId = await CreateOrganisationAsync();
-        var redatedId = await CreateOrganisationAsync();
-        var otherParentsChildId = await CreateOrganisationAsync();
-        await ShouldAddAsync(parentId, Subsidiaries((redatedId, EarlierDate)));
-        await ShouldAddAsync(otherParentId, Subsidiaries((otherParentsChildId, EarlierDate)));
-        var linksBefore = await StoredLinksOfChildrenAsync(redatedId, otherParentsChildId);
+        var oldParentId = await CreateOrganisationAsync();
+        var newParentId = await CreateOrganisationAsync();
+        var movedId = await CreateOrganisationAsync();
+        var parentOfAnotherId = await CreateOrganisationAsync();
+        var childOfThatParentId = await CreateOrganisationAsync();
+        await ShouldAddAsync(oldParentId, Subsidiaries((movedId, EarlierDate)));
+        await ShouldAddAsync(parentOfAnotherId, Subsidiaries((childOfThatParentId, EarlierDate)));
+        var linksBefore = await StoredLinksOfChildrenAsync(movedId, parentOfAnotherId);
 
         var conflicts = await ShouldConflictAsync(
-            parentId,
-            Subsidiaries((redatedId, LaterDate), (otherParentsChildId, EarlierDate))
+            newParentId,
+            Subsidiaries((movedId, LaterDate), (parentOfAnotherId, LaterDate))
         );
 
         conflicts
@@ -131,13 +134,13 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
             .Equal(
                 new SubsidiaryConflictResponse
                 {
-                    OrganisationId = otherParentsChildId,
-                    Reason = "HAS_ANOTHER_PARENT",
-                    ParentOrganisationId = otherParentId,
+                    OrganisationId = parentOfAnotherId,
+                    Reason = "SUBSIDIARY_IS_PARENT",
+                    ParentOrganisationId = null,
                 }
             );
-        var linksAfter = await StoredLinksOfChildrenAsync(redatedId, otherParentsChildId);
-        linksAfter.Should().HaveCount(2).And.BeEquivalentTo(linksBefore);
+        var linksAfter = await StoredLinksOfChildrenAsync(movedId, parentOfAnotherId);
+        linksAfter.Should().ContainSingle().And.BeEquivalentTo(linksBefore);
     }
 
     [Fact]
@@ -155,6 +158,33 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
         var links = await StoredLinksOfChildAsync(childId);
         links.Should().HaveCount(2);
         ShouldBeTheOnlyCurrentLink(links, secondParentId, LaterJoinerDate);
+    }
+
+    [Theory]
+    [InlineData(EarlierDate, LaterDate)]
+    [InlineData(LaterDate, EarlierDate)]
+    public async Task SubsidiaryOfAnotherParent_ShouldEndThatLinkAndBeCreatedUnderTheNewParent(
+        string firstJoinerDate,
+        string secondJoinerDate
+    )
+    {
+        var firstParentId = await CreateOrganisationAsync();
+        var secondParentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        await ShouldAddAsync(firstParentId, Subsidiaries((childId, firstJoinerDate)));
+        await SetExternalIdOfCurrentLinkAsync(childId, "EXT-FIRST-PARENT");
+        var secondDate = DateOnly.Parse(secondJoinerDate, CultureInfo.InvariantCulture);
+
+        var added = await ShouldAddAsync(secondParentId, Subsidiaries((childId, secondJoinerDate)));
+
+        added.Should().Equal(Response(childId, secondDate, "CREATED"));
+        var links = await StoredLinksOfChildAsync(childId);
+        links.Should().HaveCount(2);
+        var firstParentLink = links.Single(link => link.ParentOrganisationId == firstParentId);
+        firstParentLink.ValidTo.Should().Be(LaterJoinerDate);
+        firstParentLink.ExternalSubsidiaryId.Should().Be("EXT-FIRST-PARENT");
+        ShouldBeTheOnlyCurrentLink(links, secondParentId, secondDate);
+        links.Single(link => link.ValidTo is null).ExternalSubsidiaryId.Should().BeNull();
     }
 
     [Fact]
@@ -227,34 +257,22 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
     }
 
     [Fact]
-    public async Task SubsidiaryWhoseLinkEndsAfterTheJoinerDate_ShouldBeConflictAndOnTheJoinerDateBeCreated()
+    public async Task SubsidiaryWhoseLinkEndsAfterTheJoinerDate_ShouldEndThatLinkOnTheJoinerDateAndBeCreated()
     {
         var firstParentId = await CreateOrganisationAsync();
         var secondParentId = await CreateOrganisationAsync();
         var childId = await CreateOrganisationAsync();
+        var joinerDate = new DateOnly(2026, 2, 1);
         await ShouldAddAsync(firstParentId, Subsidiaries((childId, "2026-01-01")));
         await EndCurrentLinkOfChildAsync(childId, new DateOnly(2026, 3, 1));
 
-        var conflicts = await ShouldConflictAsync(secondParentId, Subsidiaries((childId, "2026-02-01")));
+        var added = await ShouldAddAsync(secondParentId, Subsidiaries((childId, "2026-02-01")));
 
-        conflicts
-            .Should()
-            .Equal(
-                new SubsidiaryConflictResponse
-                {
-                    OrganisationId = childId,
-                    Reason = "HAS_ANOTHER_PARENT",
-                    ParentOrganisationId = firstParentId,
-                }
-            );
-        (await StoredLinksOfChildAsync(childId)).Should().ContainSingle();
-
-        var added = await ShouldAddAsync(secondParentId, Subsidiaries((childId, "2026-03-01")));
-
-        added.Should().Equal(Response(childId, new DateOnly(2026, 3, 1), "CREATED"));
+        added.Should().Equal(Response(childId, joinerDate, "CREATED"));
         var links = await StoredLinksOfChildAsync(childId);
         links.Should().HaveCount(2);
-        ShouldBeTheOnlyCurrentLink(links, secondParentId, new DateOnly(2026, 3, 1));
+        links.Single(link => link.ParentOrganisationId == firstParentId).ValidTo.Should().Be(joinerDate);
+        ShouldBeTheOnlyCurrentLink(links, secondParentId, joinerDate);
     }
 
     [Fact]
@@ -320,51 +338,39 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
     }
 
     [Fact]
-    public async Task OneSubsidiaryAddedToTwoParentsConcurrently_ShouldBeCreatedOnceAndConflictOnce()
+    public async Task OneSubsidiaryAddedToTwoParentsConcurrently_ShouldBothBeCreatedAndLeaveOneCurrentLink()
     {
+        var oldParentId = await CreateOrganisationAsync();
         var firstParentId = await CreateOrganisationAsync();
         var secondParentId = await CreateOrganisationAsync();
         var childId = await CreateOrganisationAsync();
-        var body = Subsidiaries((childId, EarlierDate));
+        await ShouldAddAsync(oldParentId, Subsidiaries((childId, EarlierDate)));
+        var body = Subsidiaries((childId, LaterDate));
 
         var responses = await Task.WhenAll(
             AddAsync(firstParentId, WasteServiceCodes.Rpd, body),
             AddAsync(secondParentId, WasteServiceCodes.Rpd, body)
         );
 
-        var created = responses
-            .Should()
-            .ContainSingle(response => response.StatusCode == HttpStatusCode.Created)
-            .Subject;
-        var refused = responses.Single(response => response != created);
-        var winnerId = created == responses[0] ? firstParentId : secondParentId;
-        (await ShouldBeAddedAsync(created)).Should().Equal(Response(childId, EarlierJoinerDate, "CREATED"));
-        (await ShouldBeConflictAsync(refused))
-            .Should()
-            .Equal(
-                new SubsidiaryConflictResponse
-                {
-                    OrganisationId = childId,
-                    Reason = "HAS_ANOTHER_PARENT",
-                    ParentOrganisationId = winnerId,
-                }
-            );
+        foreach (var response in responses)
+            (await ShouldBeAddedAsync(response)).Should().Equal(Response(childId, LaterJoinerDate, "CREATED"));
         var links = await StoredLinksOfChildAsync(childId);
-        links.Should().ContainSingle();
-        ShouldBeTheOnlyCurrentLink(links, winnerId, EarlierJoinerDate);
+        links.Single(link => link.ParentOrganisationId == oldParentId).ValidTo.Should().Be(LaterJoinerDate);
+        var newLinks = links.Where(link => link.ParentOrganisationId != oldParentId).ToList();
+        newLinks.Select(link => link.ParentOrganisationId).Should().BeEquivalentTo([firstParentId, secondParentId]);
+        newLinks.Select(link => link.ValidTo).Should().BeEquivalentTo([null, (DateOnly?)LaterJoinerDate]);
     }
 
     // The uncommitted link holds the request's insert after its ended-link save, so the commit
     // makes the second save of the request's transaction break ux_subsidiary_current
     [Fact]
-    public async Task DateChangeWithARacedNewSubsidiary_ShouldBeConflictAndKeepTheStoredLink()
+    public async Task DateChangeWithARacedNewSubsidiary_ShouldUpdateAndEndTheRacedLink()
     {
         var firstParentId = await CreateOrganisationAsync();
         var secondParentId = await CreateOrganisationAsync();
         var redatedId = await CreateOrganisationAsync();
         var racedId = await CreateOrganisationAsync();
         await ShouldAddAsync(firstParentId, Subsidiaries((redatedId, EarlierDate)));
-        var linksBefore = await StoredLinksOfChildAsync(redatedId);
 
         await using var provider = BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -399,18 +405,12 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
                 TestContext.Current.CancellationToken
             );
 
-        (await ShouldBeConflictAsync(await request!))
+        (await ShouldBeAddedAsync(await request!))
             .Should()
-            .Equal(
-                new SubsidiaryConflictResponse
-                {
-                    OrganisationId = racedId,
-                    Reason = "HAS_ANOTHER_PARENT",
-                    ParentOrganisationId = secondParentId,
-                }
-            );
-        var linksAfter = await StoredLinksOfChildAsync(redatedId);
-        linksAfter.Should().ContainSingle().And.BeEquivalentTo(linksBefore);
+            .Equal(Response(redatedId, LaterJoinerDate, "UPDATED"), Response(racedId, EarlierJoinerDate, "CREATED"));
+        var racedLinks = await StoredLinksOfChildAsync(racedId);
+        racedLinks.Single(link => link.ParentOrganisationId == secondParentId).ValidTo.Should().Be(EarlierJoinerDate);
+        ShouldBeTheOnlyCurrentLink(racedLinks, firstParentId, EarlierJoinerDate);
     }
 
     private static async Task<SubsidiaryResponse[]> ShouldAddAsync(Guid parentId, object body) =>
@@ -457,6 +457,19 @@ public class AddSubsidiariesExistingLinkTests : AddSubsidiariesTestBase
             TestContext.Current.CancellationToken
         );
         currentLink.ValidTo = validTo;
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private static async Task SetExternalIdOfCurrentLinkAsync(Guid childId, string externalSubsidiaryId)
+    {
+        await using var provider = BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<PostgresDbContext>();
+        var currentLink = await context.Subsidiaries.SingleAsync(
+            link => link.ChildOrganisationId == childId && link.ValidTo == null,
+            TestContext.Current.CancellationToken
+        );
+        currentLink.ExternalSubsidiaryId = externalSubsidiaryId;
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
