@@ -46,9 +46,7 @@ public sealed record SubsidiaryConflicts(IReadOnlyList<SubsidiaryConflict> Confl
 /// <param name="OrganisationId">The organisation id of the request item.</param>
 /// <param name="Reason">Why the item cannot be added.</param>
 /// <param name="ParentOrganisationId">
-/// The parent of the blocking link: the other parent of the subsidiary for
-/// <see cref="SubsidiaryConflictReason.HasAnotherParent"/> (<c>HAS_ANOTHER_PARENT</c>), or the parent
-/// of the parent for <see cref="SubsidiaryConflictReason.ParentIsSubsidiary"/>
+/// The parent of the parent for <see cref="SubsidiaryConflictReason.ParentIsSubsidiary"/>
 /// (<c>PARENT_IS_SUBSIDIARY</c>); otherwise null.
 /// </param>
 public sealed record SubsidiaryConflict(
@@ -63,12 +61,6 @@ public sealed record SubsidiaryConflict(
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum SubsidiaryConflictReason
 {
-    /// <summary>
-    /// The subsidiary has a link to another parent in the service that overlaps the joiner date.
-    /// </summary>
-    [JsonStringEnumMemberName("HAS_ANOTHER_PARENT")]
-    HasAnotherParent,
-
     /// <summary>
     /// The parent has a link as a subsidiary in the service that overlaps the joiner date.
     /// </summary>
@@ -88,7 +80,8 @@ public enum SubsidiaryConflictReason
 public enum SubsidiaryStatus
 {
     /// <summary>
-    /// A new link was stored.
+    /// A new link was stored: there was no current link, or the current link had another parent and
+    /// was ended.
     /// </summary>
     Created,
 

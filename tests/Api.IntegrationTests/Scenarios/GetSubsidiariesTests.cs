@@ -83,6 +83,22 @@ public class GetSubsidiariesTests : AddSubsidiariesTestBase
     }
 
     [Fact]
+    public async Task SubsidiaryMovedToAnotherParent_ShouldBeListedUnderTheNewParentOnly()
+    {
+        var firstParentId = await CreateOrganisationAsync();
+        var secondParentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        await ShouldAddAsync(firstParentId, (childId, FirstJoinerDate));
+        await ShouldAddAsync(secondParentId, (childId, LaterJoinerDate));
+
+        var underFirst = await ShouldGetSubsidiariesAsync(firstParentId);
+        var underSecond = await ShouldGetSubsidiariesAsync(secondParentId);
+
+        underFirst.Should().BeEmpty();
+        underSecond.Select(subsidiary => subsidiary.Id).Should().Equal(childId);
+    }
+
+    [Fact]
     public async Task SubsidiaryWithAFutureJoinerDate_ShouldNotBeListed()
     {
         var parentId = await CreateOrganisationAsync();

@@ -1,0 +1,8 @@
+# The Manage Account AI toolkit, as a Codex plugin. Codex installs it and keeps it up to date
+# at the start of each session once you trust this repo.
+[marketplaces.waste-manage-account-ai-toolkit]
+source_type = "git"
+source = "https://github.com/DEFRA/waste-manage-account-ai-toolkit.git"
+
+[plugins."wma-ai-toolkit@waste-manage-account-ai-toolkit"]
+enabled = true
