@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using AwesomeAssertions;
+using Defra.WasteOrganisations.Api.Data.Postgres;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Services;
 using Microsoft.AspNetCore.Http;
@@ -50,7 +51,7 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
             .Received(1)
             .AddAsync(
                 s_parentId,
-                "rpd",
+                WasteServiceCodes.Rpd,
                 Arg.Is<IReadOnlyList<SubsidiaryToAdd>>(items =>
                     items.SequenceEqual(
                         new[]
@@ -128,7 +129,7 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
             .Received(1)
             .AddAsync(
                 s_parentId,
-                "rpd",
+                WasteServiceCodes.Rpd,
                 Arg.Is<IReadOnlyList<SubsidiaryToAdd>>(items =>
                     items.SequenceEqual(new[] { new SubsidiaryToAdd(s_firstId, s_firstJoinerDate) })
                 ),
@@ -148,7 +149,12 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
         content.Should().BeEmpty();
         await MockSubsidiaryService
             .Received(1)
-            .AddAsync(s_parentId, "rpd", Arg.Any<IReadOnlyList<SubsidiaryToAdd>>(), Arg.Any<CancellationToken>());
+            .AddAsync(
+                s_parentId,
+                WasteServiceCodes.Rpd,
+                Arg.Any<IReadOnlyList<SubsidiaryToAdd>>(),
+                Arg.Any<CancellationToken>()
+            );
     }
 
     [Fact]
@@ -202,7 +208,12 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         await MockSubsidiaryService
             .Received(1)
-            .AddAsync(s_parentId, "rpd", Arg.Any<IReadOnlyList<SubsidiaryToAdd>>(), Arg.Any<CancellationToken>());
+            .AddAsync(
+                s_parentId,
+                WasteServiceCodes.Rpd,
+                Arg.Any<IReadOnlyList<SubsidiaryToAdd>>(),
+                Arg.Any<CancellationToken>()
+            );
     }
 
     [Fact]
@@ -235,7 +246,7 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
             .Received(1)
             .AddAsync(
                 s_parentId,
-                "rpd",
+                WasteServiceCodes.Rpd,
                 Arg.Is<IReadOnlyList<SubsidiaryToAdd>>(items => items.Count == 100),
                 Arg.Any<CancellationToken>()
             );
@@ -433,7 +444,7 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
             Id = Guid.NewGuid(),
             ParentOrganisationId = s_parentId,
             ChildOrganisationId = childId,
-            Service = "rpd",
+            Service = WasteServiceCodes.Rpd,
             ValidFrom = joinerDate,
         };
 

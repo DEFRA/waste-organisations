@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using AwesomeAssertions;
+using Defra.WasteOrganisations.Api.Data.Postgres;
 using Defra.WasteOrganisations.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,7 +42,9 @@ public class GetTests(ApiWebApplicationFactory factory, ITestOutputHelper output
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         content.Should().NotContainAny("externalOrganisationId", "externalSubsidiaryId", "joinerDate");
-        await MockSubsidiaryService.Received(1).GetAsync(s_parentId, "rpd", Arg.Any<CancellationToken>());
+        await MockSubsidiaryService
+            .Received(1)
+            .GetAsync(s_parentId, WasteServiceCodes.Rpd, Arg.Any<CancellationToken>());
         await VerifyJson(content).DontScrubGuids().DontScrubDateTimes();
     }
 
@@ -67,7 +70,9 @@ public class GetTests(ApiWebApplicationFactory factory, ITestOutputHelper output
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         content.Should().BeEmpty();
-        await MockSubsidiaryService.Received(1).GetAsync(s_parentId, "rpd", Arg.Any<CancellationToken>());
+        await MockSubsidiaryService
+            .Received(1)
+            .GetAsync(s_parentId, WasteServiceCodes.Rpd, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -78,7 +83,9 @@ public class GetTests(ApiWebApplicationFactory factory, ITestOutputHelper output
         var response = await SendGet(s_parentId.ToString(), "RPD");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        await MockSubsidiaryService.Received(1).GetAsync(s_parentId, "rpd", Arg.Any<CancellationToken>());
+        await MockSubsidiaryService
+            .Received(1)
+            .GetAsync(s_parentId, WasteServiceCodes.Rpd, Arg.Any<CancellationToken>());
     }
 
     [Fact]

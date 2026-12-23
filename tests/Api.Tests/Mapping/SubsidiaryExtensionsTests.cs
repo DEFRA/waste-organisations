@@ -1,5 +1,6 @@
 using System.Text.Json;
 using AwesomeAssertions;
+using Defra.WasteOrganisations.Api.Data.Postgres;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Mapping;
@@ -267,7 +268,7 @@ public class SubsidiaryExtensionsTests
             Id = Guid.CreateVersion7(),
             ParentOrganisationId = Guid.CreateVersion7(),
             ChildOrganisationId = childOrganisationId,
-            Service = "rpd",
+            Service = WasteServiceCodes.Rpd,
             ValidFrom = validFrom,
         };
 }
