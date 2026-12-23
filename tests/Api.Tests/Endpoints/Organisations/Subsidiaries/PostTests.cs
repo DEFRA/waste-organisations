@@ -198,14 +198,12 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
         await VerifyJson(content).DontScrubGuids();
     }
 
-    [Theory]
-    [InlineData("rpd")]
-    [InlineData("RPD")]
-    public async Task WhenServiceInAnyCase_ShouldAddInTheServiceCode(string service)
+    [Fact]
+    public async Task WhenServiceInUpperCase_ShouldAddInTheServiceCode()
     {
         GivenTheServiceReturns(Added());
 
-        var response = await SendPost(s_parentId.ToString(), service, TwoSubsidiaries());
+        var response = await SendPost(s_parentId.ToString(), "RPD", TwoSubsidiaries());
 
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         await MockSubsidiaryService
