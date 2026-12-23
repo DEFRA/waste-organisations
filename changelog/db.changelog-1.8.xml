@@ -19,4 +19,8 @@
       </sql>
     </rollback>
   </changeSet>
+
+  <changeSet id="1.8-tag-v1.8.0" author="waste-organisations">
+    <tagDatabase tag="v1.8.0" />
+  </changeSet>
 </databaseChangeLog>
