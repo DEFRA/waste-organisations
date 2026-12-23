@@ -75,12 +75,14 @@ public class GetTests(ApiWebApplicationFactory factory, ITestOutputHelper output
             .GetAsync(s_parentId, WasteServiceCodes.Rpd, Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task WhenServiceInUpperCase_ShouldReadInTheServiceCode()
+    [Theory]
+    [InlineData("rpd")]
+    [InlineData("RPD")]
+    public async Task WhenServiceInAnyCase_ShouldReadInTheServiceCode(string service)
     {
         GivenTheServiceReturns([]);
 
-        var response = await SendGet(s_parentId.ToString(), "RPD");
+        var response = await SendGet(s_parentId.ToString(), service);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         await MockSubsidiaryService
