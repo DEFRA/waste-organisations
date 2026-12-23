@@ -166,9 +166,10 @@ public class SubsidiarySchemaTests : IntegrationTestBase
         await save.Should().NotThrowAsync();
     }
 
-    // dwt is a waste service this story does not support, and the check refuses lower case rpd too
+    // dwt is a waste service this story does not support, in either case, and the check refuses lower case rpd too
     [Theory]
     [InlineData("dwt")]
+    [InlineData("DWT")]
     [InlineData("rpd")]
     public async Task Subsidiary_WithServiceOutsideWasteServiceCodes_IsRejectedByCheckConstraint(string service)
     {
