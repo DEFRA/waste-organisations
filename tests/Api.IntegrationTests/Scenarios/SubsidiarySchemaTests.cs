@@ -166,14 +166,16 @@ public class SubsidiarySchemaTests : IntegrationTestBase
         await save.Should().NotThrowAsync();
     }
 
-    // dwt is a waste service this story does not support, so ck_subsidiary_service rejects it
-    [Fact]
-    public async Task Subsidiary_WithServiceDwt_IsRejectedByCheckConstraint()
+    // dwt is a waste service this story does not support, and the check refuses lower case rpd too
+    [Theory]
+    [InlineData("dwt")]
+    [InlineData("rpd")]
+    public async Task Subsidiary_WithServiceOutsideWasteServiceCodes_IsRejectedByCheckConstraint(string service)
     {
         await using var provider = BuildServiceProvider();
         var (parent, child) = await SaveParentAndChildAsync(provider);
         var subsidiary = NewSubsidiary(parent.Id, child.Id);
-        subsidiary.Service = "dwt";
+        subsidiary.Service = service;
 
         var save = () => SaveSubsidiaryAsync(provider, subsidiary);
         await ShouldViolateAsync(save, "ck_subsidiary_service");
