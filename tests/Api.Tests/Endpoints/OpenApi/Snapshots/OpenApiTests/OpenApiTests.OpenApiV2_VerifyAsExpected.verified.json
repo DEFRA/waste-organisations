@@ -201,7 +201,7 @@
             "required": true,
             "schema": {
               "enum": [
-                "rpd"
+                "RPD"
               ],
               "type": "string"
             }
@@ -308,7 +308,7 @@
             "required": true,
             "schema": {
               "enum": [
-                "rpd"
+                "RPD"
               ],
               "type": "string"
             }
