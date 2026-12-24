@@ -77,6 +77,21 @@ public class PostgresDbContextModelTests
                     "updated_at",
                 ]
             },
+            {
+                typeof(ComplianceScheme),
+                "compliance_scheme",
+                [
+                    "id",
+                    "operator_organisation_id",
+                    "name",
+                    "service",
+                    "regulator_nation",
+                    "valid_from",
+                    "valid_to",
+                    "created_at",
+                    "updated_at",
+                ]
+            },
         };
 
     [Theory]
@@ -176,6 +191,16 @@ public class PostgresDbContextModelTests
 
         entityType.FindProperty(nameof(Subsidiary.ValidFrom))!.GetColumnType().Should().Be("date");
         entityType.FindProperty(nameof(Subsidiary.ValidTo))!.GetColumnType().Should().Be("date");
+    }
+
+    [Fact]
+    public void ComplianceScheme_ShouldMapValidFromAndValidToAsDates()
+    {
+        using var context = CreateContext();
+        var entityType = context.Model.FindEntityType(typeof(ComplianceScheme))!;
+
+        entityType.FindProperty(nameof(ComplianceScheme.ValidFrom))!.GetColumnType().Should().Be("date");
+        entityType.FindProperty(nameof(ComplianceScheme.ValidTo))!.GetColumnType().Should().Be("date");
     }
 
     [Fact]
