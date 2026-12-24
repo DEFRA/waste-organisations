@@ -1,10 +1,11 @@
 namespace Defra.WasteOrganisations.Api.Data.Postgres;
 
 /// <summary>
-/// Every waste service a subsidiary link may belong to, stored in upper case (spec 0017,
-/// Decisions). The check constraint <c>ck_subsidiary_service</c> on the <c>subsidiary</c> table
-/// holds the same values, so adding a service is one entry here and one changeset (spec 0010,
-/// Decisions).
+/// Every waste service a subsidiary link or a compliance scheme may belong to, stored in upper
+/// case (spec 0017, Decisions). The check constraints <c>ck_subsidiary_service</c> on the
+/// <c>subsidiary</c> table and <c>ck_compliance_scheme_service</c> on the
+/// <c>compliance_scheme</c> table hold the same values, so adding a service is one entry here and
+/// one changeset for both checks (spec 0010, Decisions).
 /// </summary>
 public static class WasteServiceCodes
 {

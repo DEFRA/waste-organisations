@@ -58,6 +58,8 @@ The Postgres schema is managed by the [Liquibase](https://docs.liquibase.com) ch
 
 `db.changelog-1.8.xml` changes every stored `subsidiary.service` to upper case and replaces the check `ck_subsidiary_service`, so that it accepts `RPD` and refuses `rpd`. It releases with the image that writes `RPD`: the new check refuses the lower case code that the earlier image writes.
 
+`db.changelog-1.9.xml` adds the `compliance_scheme` table, one row for each compliance scheme an operator organisation runs in a service and a regulator nation, with a foreign key to `organisation` (`fk_compliance_scheme_operator_organisation`), four checks (`ck_compliance_scheme_name`: the name is not blank; `ck_compliance_scheme_service`: the service is `RPD`; `ck_compliance_scheme_regulator_nation`: the nation is `GB-ENG`, `GB-SCT`, `GB-WLS` or `GB-NIR`; `ck_compliance_scheme_valid_to`: `valid_to` is not before `valid_from`), and the unique index `ux_compliance_scheme_identity` on `operator_organisation_id`, `service`, `regulator_nation` and the lower case `name`, so an operator cannot hold two schemes with the same name, in any case, in one service and nation.
+
 To change the schema:
 
 - Add a new `changelog/db.changelog-1.N.xml` file (the next number after the latest one) containing the new changesets.
@@ -115,7 +117,7 @@ dotnet build tests/Api.IntegrationTests/Api.IntegrationTests.csproj
 dotnet test --test-modules tests/Api.IntegrationTests/bin/Debug/net10.0/Api.IntegrationTests.dll --no-build
 ```
 
-The integration tests empty `subsidiary`, `organisation_address`, `organisation` and `address` at the start of each run, and only on the Compose database.
+The integration tests empty `compliance_scheme`, `subsidiary`, `organisation_address`, `organisation` and `address` at the start of each run, and only on the Compose database.
 
 Running v1 API tests (with the API running in Docker):
 
