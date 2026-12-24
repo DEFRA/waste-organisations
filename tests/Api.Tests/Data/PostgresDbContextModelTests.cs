@@ -110,7 +110,7 @@ public class PostgresDbContextModelTests
 
         var foreignKeys = context.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()).ToList();
 
-        foreignKeys.Should().HaveCount(6);
+        foreignKeys.Should().HaveCount(7);
         foreignKeys.Should().AllSatisfy(fk => fk.DeleteBehavior.Should().Be(DeleteBehavior.Restrict));
     }
 

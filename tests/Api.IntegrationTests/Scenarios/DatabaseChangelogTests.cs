@@ -9,10 +9,10 @@ namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
 public class DatabaseChangelogTests : IntegrationTestBase
 {
     // This resolves the context from AddPostgres and queries through it, connecting from the host
-    // to the Compose Postgres the way the API does under dotnet run. The six organisation entities
+    // to the Compose Postgres the way the API does under dotnet run. The seven organisation entities
     // are the ones PostgresDbContext maps onto the Liquibase changelog tables
     [Fact]
-    public async Task PostgresDbContext_ShouldConnectAndMapSixEntities()
+    public async Task PostgresDbContext_ShouldConnectAndMapSevenEntities()
     {
         await using var provider = BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -21,7 +21,7 @@ public class DatabaseChangelogTests : IntegrationTestBase
         var canConnect = await context.Database.CanConnectAsync(TestContext.Current.CancellationToken);
 
         canConnect.Should().BeTrue();
-        context.Model.GetEntityTypes().Should().HaveCount(6);
+        context.Model.GetEntityTypes().Should().HaveCount(7);
     }
 
     // Each tag is the last changeset of its changelog, so finding it proves that changelog applied
