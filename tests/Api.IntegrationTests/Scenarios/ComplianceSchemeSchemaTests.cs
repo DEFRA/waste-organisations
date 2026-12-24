@@ -11,7 +11,10 @@ namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
 
 public class ComplianceSchemeSchemaTests : IntegrationTestBase
 {
+    private const string SchemeName = "Acme Compliance Scheme";
     private static readonly DateOnly SchemeDate = new(2026, 4, 1);
+
+    public static TheoryData<string> ServiceCodes => new(WasteServiceCodes.All);
 
     // valid_from is the date the caller gives, not the time of the save: TimestampInterceptor sets
     // created_at and updated_at from the clock and leaves valid_from as given
@@ -72,6 +75,103 @@ public class ComplianceSchemeSchemaTests : IntegrationTestBase
         await ShouldViolateAsync(save, "fk_compliance_scheme_operator_organisation");
     }
 
+    // DWT is a waste service this story does not support, and the check refuses lower case rpd too
+    [Theory]
+    [InlineData("   ", WasteServiceCodes.Rpd, "GB-ENG", "ck_compliance_scheme_name")]
+    [InlineData(SchemeName, "DWT", "GB-ENG", "ck_compliance_scheme_service")]
+    [InlineData(SchemeName, "rpd", "GB-ENG", "ck_compliance_scheme_service")]
+    [InlineData(SchemeName, WasteServiceCodes.Rpd, "GB-XXX", "ck_compliance_scheme_regulator_nation")]
+    public async Task ComplianceScheme_WithInvalidValue_IsRejectedByCheckConstraint(
+        string name,
+        string service,
+        string regulatorNation,
+        string constraintName
+    )
+    {
+        await using var provider = BuildServiceProvider();
+        var operatorOrganisation = NewOrganisation();
+        await SaveOrganisationAsync(provider, operatorOrganisation);
+        var scheme = NewScheme(operatorOrganisation.Id);
+        scheme.Name = name;
+        scheme.Service = service;
+        scheme.RegulatorNation = regulatorNation;
+
+        var save = () => SaveSchemeAsync(provider, scheme);
+        await ShouldViolateAsync(save, constraintName);
+    }
+
+    [Fact]
+    public async Task ComplianceScheme_WithValidToBeforeValidFrom_IsRejectedByCheckConstraint()
+    {
+        await using var provider = BuildServiceProvider();
+        var operatorOrganisation = NewOrganisation();
+        await SaveOrganisationAsync(provider, operatorOrganisation);
+        var scheme = NewScheme(operatorOrganisation.Id);
+        scheme.ValidTo = scheme.ValidFrom.AddDays(-1);
+
+        var save = () => SaveSchemeAsync(provider, scheme);
+        await ShouldViolateAsync(save, "ck_compliance_scheme_valid_to");
+    }
+
+    // ck_compliance_scheme_service holds the same codes as WasteServiceCodes.All
+    [Theory]
+    [MemberData(nameof(ServiceCodes))]
+    public async Task ComplianceScheme_WithServiceInWasteServiceCodes_IsAccepted(string service)
+    {
+        await using var provider = BuildServiceProvider();
+        var operatorOrganisation = NewOrganisation();
+        await SaveOrganisationAsync(provider, operatorOrganisation);
+        var scheme = NewScheme(operatorOrganisation.Id);
+        scheme.Service = service;
+
+        var save = () => SaveSchemeAsync(provider, scheme);
+        await save.Should().NotThrowAsync();
+    }
+
+    // ux_compliance_scheme_identity compares lower(name), so a name that differs only in case is the same name
+    [Theory]
+    [InlineData(SchemeName)]
+    [InlineData("ACME COMPLIANCE SCHEME")]
+    public async Task SecondScheme_WithTheSameFourValues_IsRejectedByUniqueIndex(string secondName)
+    {
+        await using var provider = BuildServiceProvider();
+        var operatorOrganisation = NewOrganisation();
+        await SaveOrganisationAsync(provider, operatorOrganisation);
+        await SaveSchemeAsync(provider, NewScheme(operatorOrganisation.Id));
+        var second = NewScheme(operatorOrganisation.Id);
+        second.Name = secondName;
+
+        var save = () => SaveSchemeAsync(provider, second);
+        await ShouldViolateAsync(save, "ux_compliance_scheme_identity");
+    }
+
+    [Theory]
+    [InlineData(SchemeName, "GB-SCT", true)]
+    [InlineData("Other Compliance Scheme", "GB-ENG", true)]
+    [InlineData(SchemeName, "GB-ENG", false)]
+    public async Task SecondScheme_DifferingInOneValue_IsAccepted(
+        string secondName,
+        string secondRegulatorNation,
+        bool sameOperator
+    )
+    {
+        await using var provider = BuildServiceProvider();
+        var firstOperator = NewOrganisation();
+        await SaveOrganisationAsync(provider, firstOperator);
+        await SaveSchemeAsync(provider, NewScheme(firstOperator.Id));
+        var secondOperator = sameOperator ? firstOperator : NewOrganisation();
+        if (!sameOperator)
+        {
+            await SaveOrganisationAsync(provider, secondOperator);
+        }
+        var second = NewScheme(secondOperator.Id);
+        second.Name = secondName;
+        second.RegulatorNation = secondRegulatorNation;
+
+        var save = () => SaveSchemeAsync(provider, second);
+        await save.Should().NotThrowAsync();
+    }
+
     // Clears the tables partway through a run. Safe only while every Postgres test class is in the
     // "Integration Tests" collection, so no other test is running (spec 0009, "Tests")
     [Fact]
@@ -121,7 +221,7 @@ public class ComplianceSchemeSchemaTests : IntegrationTestBase
         {
             Id = Guid.CreateVersion7(),
             OperatorOrganisationId = operatorOrganisationId,
-            Name = "Acme Compliance Scheme",
+            Name = SchemeName,
             Service = WasteServiceCodes.Rpd,
             RegulatorNation = "GB-ENG",
             ValidFrom = SchemeDate,
