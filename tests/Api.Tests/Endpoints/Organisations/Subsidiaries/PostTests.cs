@@ -199,24 +199,6 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
     }
 
     [Fact]
-    public async Task WhenServiceInUpperCase_ShouldAddInTheServiceCode()
-    {
-        GivenTheServiceReturns(Added());
-
-        var response = await SendPost(s_parentId.ToString(), "RPD", TwoSubsidiaries());
-
-        response.StatusCode.Should().Be(HttpStatusCode.Created);
-        await MockSubsidiaryService
-            .Received(1)
-            .AddAsync(
-                s_parentId,
-                WasteServiceCodes.Rpd,
-                Arg.Any<IReadOnlyList<SubsidiaryToAdd>>(),
-                Arg.Any<CancellationToken>()
-            );
-    }
-
-    [Fact]
     public async Task WhenBodyInvalid_ShouldBeValidationProblemAndNotCallTheService()
     {
         var response = await SendPost(

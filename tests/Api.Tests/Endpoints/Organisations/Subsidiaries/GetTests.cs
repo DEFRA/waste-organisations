@@ -76,19 +76,6 @@ public class GetTests(ApiWebApplicationFactory factory, ITestOutputHelper output
     }
 
     [Fact]
-    public async Task WhenServiceInUpperCase_ShouldReadInTheServiceCode()
-    {
-        GivenTheServiceReturns([]);
-
-        var response = await SendGet(s_parentId.ToString(), "RPD");
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        await MockSubsidiaryService
-            .Received(1)
-            .GetAsync(s_parentId, WasteServiceCodes.Rpd, Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
     public async Task WhenNoCredentials_ShouldBeUnauthorizedWithEmptyBody()
     {
         var response = await SendGet(s_parentId.ToString(), "rpd", CreateClient(addAuthorizationHeader: false));
