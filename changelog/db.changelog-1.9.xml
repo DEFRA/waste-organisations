@@ -45,6 +45,51 @@
     />
   </changeSet>
 
+  <changeSet id="1.9-ck-compliance-scheme-name" author="waste-organisations">
+    <sql>
+      ALTER TABLE compliance_scheme ADD CONSTRAINT ck_compliance_scheme_name CHECK (btrim(name) &lt;&gt; '');
+    </sql>
+    <rollback>
+      <sql>ALTER TABLE compliance_scheme DROP CONSTRAINT ck_compliance_scheme_name;</sql>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="1.9-ck-compliance-scheme-service" author="waste-organisations">
+    <sql>
+      ALTER TABLE compliance_scheme ADD CONSTRAINT ck_compliance_scheme_service CHECK (service IN ('RPD'));
+    </sql>
+    <rollback>
+      <sql>ALTER TABLE compliance_scheme DROP CONSTRAINT ck_compliance_scheme_service;</sql>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="1.9-ck-compliance-scheme-regulator-nation" author="waste-organisations">
+    <sql>
+      ALTER TABLE compliance_scheme ADD CONSTRAINT ck_compliance_scheme_regulator_nation CHECK (regulator_nation IN ('GB-ENG', 'GB-SCT', 'GB-WLS', 'GB-NIR'));
+    </sql>
+    <rollback>
+      <sql>ALTER TABLE compliance_scheme DROP CONSTRAINT ck_compliance_scheme_regulator_nation;</sql>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="1.9-ck-compliance-scheme-valid-to" author="waste-organisations">
+    <sql>
+      ALTER TABLE compliance_scheme ADD CONSTRAINT ck_compliance_scheme_valid_to CHECK (valid_to IS NULL OR valid_to &gt;= valid_from);
+    </sql>
+    <rollback>
+      <sql>ALTER TABLE compliance_scheme DROP CONSTRAINT ck_compliance_scheme_valid_to;</sql>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="1.9-ux-compliance-scheme-identity" author="waste-organisations">
+    <sql>
+      CREATE UNIQUE INDEX ux_compliance_scheme_identity ON compliance_scheme (operator_organisation_id, service, regulator_nation, lower(name));
+    </sql>
+    <rollback>
+      <sql>DROP INDEX ux_compliance_scheme_identity;</sql>
+    </rollback>
+  </changeSet>
+
   <changeSet id="1.9-tag-v1.9.0" author="waste-organisations">
     <tagDatabase tag="v1.9.0" />
   </changeSet>
