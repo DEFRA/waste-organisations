@@ -110,12 +110,12 @@ public class AddSubsidiariesTests : AddSubsidiariesTestBase
 
     // The route matches the service without regard to case; the row holds the code itself
     [Fact]
-    public async Task ServiceInUpperCase_ShouldBeStoredInLowerCase()
+    public async Task ServiceInLowerCase_ShouldBeStoredInUpperCase()
     {
         var parentId = await CreateOrganisationAsync();
         var childId = await CreateOrganisationAsync();
 
-        var response = await AddAsync(parentId, "RPD", Subsidiaries((childId, "2026-09-01")));
+        var response = await AddAsync(parentId, "rpd", Subsidiaries((childId, "2026-09-01")));
         var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         response.StatusCode.Should().Be(HttpStatusCode.Created, content);

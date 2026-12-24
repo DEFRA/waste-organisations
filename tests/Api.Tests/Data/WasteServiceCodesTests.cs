@@ -8,7 +8,7 @@ public class WasteServiceCodesTests
     [Fact]
     public void All_ShouldHoldRpdOnly()
     {
-        WasteServiceCodes.All.Should().Equal("rpd");
+        WasteServiceCodes.All.Should().Equal("RPD");
     }
 
     [Theory]
@@ -17,7 +17,7 @@ public class WasteServiceCodesTests
     [InlineData("Rpd")]
     public void Find_WithACodeInAnyCase_ShouldGiveTheStoredCode(string value)
     {
-        WasteServiceCodes.Find(value).Should().Be("rpd");
+        WasteServiceCodes.Find(value).Should().Be("RPD");
     }
 
     [Theory]

@@ -34,6 +34,7 @@ public class DatabaseChangelogTests : IntegrationTestBase
     // - v1.5.0: the unique filtered ux_organisation_companies_house_number
     // - v1.6.0: the subsidiary table with its checks and the unique filtered ux_subsidiary_current
     // - v1.7.0: organisation and organisation_address validity as dates, with the >= checks
+    // - v1.8.0: subsidiary.service in upper case, with ck_subsidiary_service accepting RPD only
     [Theory]
     [InlineData("v1.0.0")]
     [InlineData("v1.1.0")]
@@ -43,6 +44,7 @@ public class DatabaseChangelogTests : IntegrationTestBase
     [InlineData("v1.5.0")]
     [InlineData("v1.6.0")]
     [InlineData("v1.7.0")]
+    [InlineData("v1.8.0")]
     public async Task DatabaseChangelog_ShouldHoldTag(string tag)
     {
         await using var provider = BuildServiceProvider();

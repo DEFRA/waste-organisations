@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Defra.WasteOrganisations.Api.Data;
+using Defra.WasteOrganisations.Api.Data.Postgres;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Services;
 using Defra.WasteOrganisations.Api.Utils;
@@ -20,7 +21,7 @@ namespace Defra.WasteOrganisations.Api.Tests.Services;
 // prove the queries and the rows against Postgres
 public class SubsidiaryServiceTests
 {
-    private const string Service = "rpd";
+    private const string Service = WasteServiceCodes.Rpd;
 
     private static readonly Guid ParentId = Guid.CreateVersion7();
     private static readonly DateOnly FirstJoinerDate = new(2026, 9, 1);

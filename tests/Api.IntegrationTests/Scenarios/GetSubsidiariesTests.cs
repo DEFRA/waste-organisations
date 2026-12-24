@@ -159,6 +159,18 @@ public class GetSubsidiariesTests : AddSubsidiariesTestBase
         await ShouldBeEmptyAsync(response, HttpStatusCode.NotFound);
     }
 
+    [Fact]
+    public async Task ServiceInLowerCase_ShouldListTheSubsidiary()
+    {
+        var parentId = await CreateOrganisationAsync();
+        var childId = await CreateOrganisationAsync();
+        await ShouldAddAsync(parentId, (childId, FirstJoinerDate));
+
+        var subsidiaries = await ShouldGetSubsidiariesAsync(parentId, "rpd");
+
+        subsidiaries.Select(subsidiary => subsidiary.Id).Should().Equal(childId);
+    }
+
     // The wasteService constraint matches no endpoint, so routing answers before the service is called
     [Fact]
     public async Task ServiceNotKnown_ShouldBeNotFoundWithEmptyBody()
@@ -245,9 +257,12 @@ public class GetSubsidiariesTests : AddSubsidiariesTestBase
         return parentId;
     }
 
-    private static async Task<OrganisationDetailsResponse[]> ShouldGetSubsidiariesAsync(Guid parentId)
+    private static async Task<OrganisationDetailsResponse[]> ShouldGetSubsidiariesAsync(
+        Guid parentId,
+        string service = WasteServiceCodes.Rpd
+    )
     {
-        var response = await GetSubsidiariesAsync(parentId);
+        var response = await GetSubsidiariesAsync(parentId, service);
         var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         response.StatusCode.Should().Be(HttpStatusCode.OK, content);
 

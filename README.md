@@ -56,6 +56,8 @@ The Postgres schema is managed by the [Liquibase](https://docs.liquibase.com) ch
 
 `db.changelog-1.7.xml` changes `valid_from` and `valid_to` of `organisation` and `organisation_address` from `timestamptz` to `date`, converting each stored instant to its date in `Europe/London`, and replaces the checks `ck_organisation_valid_to` and `ck_organisation_address_valid_to` so that `valid_to` is not before `valid_from`, as on `subsidiary`: a row may now end on the date it starts.
 
+`db.changelog-1.8.xml` changes every stored `subsidiary.service` to upper case and replaces the check `ck_subsidiary_service`, so that it accepts `RPD` and refuses `rpd`. It releases with the image that writes `RPD`: the new check refuses the lower case code that the earlier image writes.
+
 To change the schema:
 
 - Add a new `changelog/db.changelog-1.N.xml` file (the next number after the latest one) containing the new changesets.

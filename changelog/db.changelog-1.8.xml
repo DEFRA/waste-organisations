@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+  xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+  <!-- Releases with the image that writes RPD: the new check refuses rpd and the old one refuses RPD -->
+  <changeSet id="1.8-subsidiary-service-upper-case" author="waste-organisations">
+    <sql>
+      ALTER TABLE subsidiary DROP CONSTRAINT ck_subsidiary_service;
+      UPDATE subsidiary SET service = upper(service);
+      ALTER TABLE subsidiary ADD CONSTRAINT ck_subsidiary_service CHECK (service IN ('RPD'));
+    </sql>
+    <rollback>
+      <sql>
+        ALTER TABLE subsidiary DROP CONSTRAINT ck_subsidiary_service;
+        UPDATE subsidiary SET service = lower(service);
+        ALTER TABLE subsidiary ADD CONSTRAINT ck_subsidiary_service CHECK (service IN ('rpd'));
+      </sql>
+    </rollback>
+  </changeSet>
+
+  <changeSet id="1.8-tag-v1.8.0" author="waste-organisations">
+    <tagDatabase tag="v1.8.0" />
+  </changeSet>
+</databaseChangeLog>
