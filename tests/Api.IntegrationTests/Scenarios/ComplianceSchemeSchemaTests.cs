@@ -128,6 +128,35 @@ public class ComplianceSchemeSchemaTests : IntegrationTestBase
         await save.Should().NotThrowAsync();
     }
 
+    // The other cases store GB-ENG and GB-SCT
+    [Theory]
+    [InlineData("GB-WLS")]
+    [InlineData("GB-NIR")]
+    public async Task ComplianceScheme_WithRegulatorNationWalesOrNorthernIreland_IsAccepted(string regulatorNation)
+    {
+        await using var provider = BuildServiceProvider();
+        var operatorOrganisation = NewOrganisation();
+        await SaveOrganisationAsync(provider, operatorOrganisation);
+        var scheme = NewScheme(operatorOrganisation.Id);
+        scheme.RegulatorNation = regulatorNation;
+
+        var save = () => SaveSchemeAsync(provider, scheme);
+        await save.Should().NotThrowAsync();
+    }
+
+    [Fact]
+    public async Task ComplianceScheme_WithValidToEqualToValidFrom_IsAccepted()
+    {
+        await using var provider = BuildServiceProvider();
+        var operatorOrganisation = NewOrganisation();
+        await SaveOrganisationAsync(provider, operatorOrganisation);
+        var scheme = NewScheme(operatorOrganisation.Id);
+        scheme.ValidTo = scheme.ValidFrom;
+
+        var save = () => SaveSchemeAsync(provider, scheme);
+        await save.Should().NotThrowAsync();
+    }
+
     // ux_compliance_scheme_identity compares lower(name), so a name that differs only in case is the same name
     [Theory]
     [InlineData(SchemeName)]
