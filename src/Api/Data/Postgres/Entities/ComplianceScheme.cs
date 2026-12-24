@@ -7,9 +7,9 @@ public class ComplianceScheme : ITimestamped
 {
     public Guid Id { get; set; }
     public Guid OperatorOrganisationId { get; set; }
-    public string Name { get; set; } = null!;
-    public string Service { get; set; } = null!;
-    public string RegulatorNation { get; set; } = null!;
+    public string Name { get; set; } = null!; // Never null in a stored row: the column is NOT NULL
+    public string Service { get; set; } = null!; // Never null in a stored row: the column is NOT NULL
+    public string RegulatorNation { get; set; } = null!; // Never null in a stored row: the column is NOT NULL
     public DateOnly ValidFrom { get; set; }
     public DateOnly? ValidTo { get; set; }
     public DateTime CreatedAt { get; set; }
