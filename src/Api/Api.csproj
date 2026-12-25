@@ -39,7 +39,7 @@
     <!-- added due to https://github.com/advisories/GHSA-v5pm-xwqc-g5wc -->
     <PackageReference Include="Microsoft.OpenApi" Version="2.13.1" />
     <PackageReference Include="Amazon.CloudWatch.EMF" Version="2.2.0" />
-    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.26.0" />
     <!--
       Added due to https://github.com/advisories/GHSA-jhxf-6qff-p2jg: Microsoft.IdentityModel.Tokens 8.25.0
       brings Microsoft.Bcl.Cryptography 10.0.2 and Serilog.Settings.Configuration 11.0.1 brings
