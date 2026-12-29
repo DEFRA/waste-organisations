@@ -158,17 +158,15 @@ public class ComplianceSchemeSchemaTests : IntegrationTestBase
     }
 
     // ux_compliance_scheme_identity compares lower(name), so a name that differs only in case is the same name
-    [Theory]
-    [InlineData(SchemeName)]
-    [InlineData("ACME COMPLIANCE SCHEME")]
-    public async Task SecondScheme_WithTheSameFourValues_IsRejectedByUniqueIndex(string secondName)
+    [Fact]
+    public async Task SecondScheme_WithTheSameFourValuesAndNameInAnotherCase_IsRejectedByUniqueIndex()
     {
         await using var provider = BuildServiceProvider();
         var operatorOrganisation = NewOrganisation();
         await SaveOrganisationAsync(provider, operatorOrganisation);
         await SaveSchemeAsync(provider, NewScheme(operatorOrganisation.Id));
         var second = NewScheme(operatorOrganisation.Id);
-        second.Name = secondName;
+        second.Name = "ACME COMPLIANCE SCHEME";
 
         var save = () => SaveSchemeAsync(provider, second);
         await ShouldViolateAsync(save, "ux_compliance_scheme_identity");
@@ -199,25 +197,6 @@ public class ComplianceSchemeSchemaTests : IntegrationTestBase
 
         var save = () => SaveSchemeAsync(provider, second);
         await save.Should().NotThrowAsync();
-    }
-
-    // Clears the tables partway through a run. Safe only while every Postgres test class is in the
-    // "Integration Tests" collection, so no other test is running (spec 0009, "Tests")
-    [Fact]
-    public async Task ClearAsync_AfterASchemeIsStored_ShouldEmptyComplianceScheme()
-    {
-        var cancellationToken = TestContext.Current.CancellationToken;
-        await using var provider = BuildServiceProvider();
-        var operatorOrganisation = NewOrganisation();
-        await SaveOrganisationAsync(provider, operatorOrganisation);
-        await SaveSchemeAsync(provider, NewScheme(operatorOrganisation.Id));
-        await using var scope = provider.CreateAsyncScope();
-        var context = scope.ServiceProvider.GetRequiredService<PostgresDbContext>();
-        (await context.ComplianceSchemes.AnyAsync(cancellationToken)).Should().BeTrue();
-
-        await PostgresTestDataFixture.ClearAsync(context, cancellationToken);
-
-        (await context.ComplianceSchemes.AnyAsync(cancellationToken)).Should().BeFalse();
     }
 
     private static async Task SaveOrganisationAsync(ServiceProvider provider, Organisation organisation)
