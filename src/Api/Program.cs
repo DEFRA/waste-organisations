@@ -82,6 +82,7 @@ try
     builder.Services.AddTransient<OrganisationRegistrationService>();
     builder.Services.AddScoped<IPostgresOrganisationService, PostgresOrganisationService>();
     builder.Services.AddScoped<ISubsidiaryService, SubsidiaryService>();
+    builder.Services.AddScoped<IComplianceSchemeService, ComplianceSchemeService>();
     builder.Services.AddSingleton<ILondonClock, LondonClock>();
 
     var app = builder.Build();
