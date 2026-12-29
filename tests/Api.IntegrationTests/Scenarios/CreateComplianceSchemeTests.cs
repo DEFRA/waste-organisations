@@ -5,6 +5,7 @@ using AwesomeAssertions;
 using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Dtos;
+using Defra.WasteOrganisations.Api.Utils;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -89,6 +90,9 @@ public class CreateComplianceSchemeTests : IntegrationTestBase
             .Equal("complianceScheme.service");
         (await StoredSchemesAsync(operatorId)).Should().BeEmpty();
     }
+
+    // Read either side of the request, so a run across London midnight still matches
+    private static DateOnly TodayInLondon() => new LondonClock(TimeProvider.System).Today;
 
     private static object Scheme(
         Guid operatorOrganisationId,

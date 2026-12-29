@@ -7,6 +7,7 @@ using Defra.WasteOrganisations.Api.Data.Postgres;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Extensions;
+using Defra.WasteOrganisations.Api.Utils;
 using Defra.WasteOrganisations.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -657,6 +658,8 @@ public class CreateOrganisationTests : IntegrationTestBase
         };
 
     // Read either side of the request, so a run across London midnight still matches
+    private static DateOnly TodayInLondon() => new LondonClock(TimeProvider.System).Today;
+
     private static OrganisationAddress LinkOf(Organisation organisation, string usageType) =>
         organisation.Addresses.Single(a => a.UsageType.Name == usageType);
 
