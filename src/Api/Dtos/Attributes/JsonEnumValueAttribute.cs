@@ -21,5 +21,5 @@ public sealed class JsonEnumValueAttribute<T>()
     private static readonly string[] s_values = Enum.GetValues<T>().Select(v => v.ToJsonValue()).ToArray();
 
     public override bool IsValid(object? value) =>
-        value is null || (value is string s && s_values.Contains(s.Trim(), StringComparer.OrdinalIgnoreCase));
+        value is null || (value is string s && s.Trim().FindJsonValue<T>() is not null);
 }
