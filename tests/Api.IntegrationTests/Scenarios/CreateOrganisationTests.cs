@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Data.Postgres;
@@ -292,6 +293,44 @@ public class CreateOrganisationTests : IntegrationTestBase
         address.County.Should().BeNull();
         address.Postcode.Should().Be("AB1 2CD");
         address.CountryIso.Should().Be("GB");
+    }
+
+    // The response is read as text: reading it into the enum would accept any case (spec 0017, Decisions)
+    [Fact]
+    public async Task RegulatorNationInLowerCase_ShouldBeStoredAndReturnedInUpperCase()
+    {
+        var suffix = NewSuffix();
+        var body = new
+        {
+            organisation = new
+            {
+                name = "Acme Waste Ltd",
+                companiesHouseNumber = CompaniesHouseNumbers.Generate(),
+                regulatorNation = "gb-sct",
+                organisationType = "LTD",
+                addresses = new[]
+                {
+                    new
+                    {
+                        addressTypes = new[] { "REGISTERED" },
+                        addressLine1 = $"12 High Street {suffix}",
+                        townOrCity = "Testville",
+                        postcode = "AB1 2CD",
+                        countryIso = "GB",
+                    },
+                },
+            },
+        };
+
+        var response = await PostAsync(body);
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created, content);
+        var organisation = JsonNode.Parse(content)!["organisation"]!;
+        organisation["regulatorNation"]!.GetValue<string>().Should().Be("GB-SCT");
+
+        var stored = await ReadStoredAsync(organisation["id"]!.GetValue<Guid>());
+        stored.RegulatorNation.Should().Be("GB-SCT");
     }
 
     // Server-set and unknown members, the old address parts among them, are ignored rather than
