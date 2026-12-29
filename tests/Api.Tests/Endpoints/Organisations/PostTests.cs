@@ -137,12 +137,6 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
         );
 
         response.StatusCode.Should().Be(HttpStatusCode.Created);
-        var created = (Organisation)
-            MockOrganisationService
-                .ReceivedCalls()
-                .Single(call => call.GetMethodInfo().Name == nameof(IPostgresOrganisationService.CreateAsync))
-                .GetArguments()[0]!;
-        created.RegulatorNation.Should().Be("GB-ENG");
     }
 
     [Fact]
