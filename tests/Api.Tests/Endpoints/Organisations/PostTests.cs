@@ -118,6 +118,34 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
     }
 
     [Fact]
+    public async Task WhenRegulatorNationInLowerCase_ShouldCreate()
+    {
+        GivenTheServiceStoresTheOrganisation();
+
+        var response = await SendPost(
+            new
+            {
+                organisation = new
+                {
+                    name = "Acme Waste Ltd",
+                    companiesHouseNumber = "12345678",
+                    regulatorNation = "gb-eng",
+                    organisationType = "LTD",
+                    addresses = new[] { Address("REGISTERED") },
+                },
+            }
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var created = (Organisation)
+            MockOrganisationService
+                .ReceivedCalls()
+                .Single(call => call.GetMethodInfo().Name == nameof(IPostgresOrganisationService.CreateAsync))
+                .GetArguments()[0]!;
+        created.RegulatorNation.Should().Be("GB-ENG");
+    }
+
+    [Fact]
     public async Task WhenSoleTraderWithoutTradingName_ShouldBeValidationProblem()
     {
         var response = await SendPost(
