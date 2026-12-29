@@ -34,6 +34,18 @@ public class EnumExtensionsTests
         act.Should().Throw<JsonException>();
     }
 
+    [Theory]
+    [InlineData("gb-eng", "GB-ENG")]
+    [InlineData("GB-ENG", "GB-ENG")]
+    [InlineData("Gb-Eng", "GB-ENG")]
+    [InlineData("GB-XXX", null)]
+    [InlineData("England", null)]
+    [InlineData("0", null)]
+    public void FindJsonValue_ShouldGiveTheJsonValueInAnyCaseOrNull(string value, string? expected)
+    {
+        value.FindJsonValue<RegulatorNation>().Should().Be(expected);
+    }
+
     [JsonConverter(typeof(JsonStringEnumConverter))]
     private enum FixtureType
     {
