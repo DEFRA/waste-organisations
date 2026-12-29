@@ -299,7 +299,6 @@ public class CreateOrganisationTests : IntegrationTestBase
     [Fact]
     public async Task RegulatorNationInLowerCase_ShouldBeStoredAndReturnedInUpperCase()
     {
-        var suffix = NewSuffix();
         var body = new
         {
             organisation = new
@@ -308,17 +307,7 @@ public class CreateOrganisationTests : IntegrationTestBase
                 companiesHouseNumber = CompaniesHouseNumbers.Generate(),
                 regulatorNation = "gb-sct",
                 organisationType = "LTD",
-                addresses = new[]
-                {
-                    new
-                    {
-                        addressTypes = new[] { "REGISTERED" },
-                        addressLine1 = $"12 High Street {suffix}",
-                        townOrCity = "Testville",
-                        postcode = "AB1 2CD",
-                        countryIso = "GB",
-                    },
-                },
+                addresses = new[] { Address(NewSuffix(), "REGISTERED") },
             },
         };
 
