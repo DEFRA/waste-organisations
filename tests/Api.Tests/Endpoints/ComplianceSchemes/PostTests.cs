@@ -4,6 +4,7 @@ using AwesomeAssertions;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Services;
 using Defra.WasteOrganisations.Api.Utils;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 
@@ -51,6 +52,49 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
         received.ValidFrom.Should().Be(s_today);
         await VerifyJson(content);
     }
+
+    [Fact]
+    public async Task WhenOperatorOrganisationNotFound_ShouldBeValidationProblemUnderTheOperatorKey()
+    {
+        MockComplianceSchemeService
+            .CreateAsync(Arg.Any<ComplianceScheme>(), Arg.Any<CancellationToken>())
+            .Returns(new OperatorOrganisationNotFound());
+
+        var response = await SendPost(Scheme());
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (response.Content.Headers.ContentType?.MediaType).Should().Be("application/problem+json");
+        var problem = await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(
+            TestContext.Current.CancellationToken
+        );
+        problem!
+            .Errors.Should()
+            .BeEquivalentTo(
+                new Dictionary<string, string[]>
+                {
+                    ["complianceScheme.operatorOrganisationId"] = ["No organisation has this id."],
+                }
+            );
+    }
+
+    [Fact]
+    public async Task WhenBodyInvalid_ShouldBeValidationProblemAndNotCallTheService()
+    {
+        var response = await SendPost(Scheme(service: "dwt"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (response.Content.Headers.ContentType?.MediaType).Should().Be("application/problem+json");
+        var problem = await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(
+            TestContext.Current.CancellationToken
+        );
+        problem!.Errors.Keys.Should().BeEquivalentTo("complianceScheme.service");
+        await ShouldNotHaveCalledTheService();
+    }
+
+    private async Task ShouldNotHaveCalledTheService() =>
+        await MockComplianceSchemeService
+            .DidNotReceive()
+            .CreateAsync(Arg.Any<ComplianceScheme>(), Arg.Any<CancellationToken>());
 
     private static object Scheme(
         string name = "Packaging Scheme",
