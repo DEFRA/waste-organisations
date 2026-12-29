@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
 
 // The v2 create of a compliance scheme against the Compose stack, checked through the response and
-// the stored row (spec 0017, Tests). Every test creates its own operator through the v2 POST
+// the stored row (spec 0017, Tests). Every test that needs an operator creates its own through the v2 POST
 public class CreateComplianceSchemeTests : IntegrationTestBase
 {
     [Fact]
