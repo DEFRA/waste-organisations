@@ -18,19 +18,9 @@ public class CreateComplianceSchemeTests : IntegrationTestBase
     public async Task NewScheme_ShouldBeCreatedAndStored()
     {
         var operatorId = await CreateOrganisationAsync();
-        var body = new
-        {
-            complianceScheme = new
-            {
-                name = "  Packaging Scheme  ",
-                operatorOrganisationId = operatorId,
-                service = "rpd",
-                regulatorNation = "gb-eng",
-            },
-        };
 
         var todayBefore = TodayInLondon();
-        var response = await PostSchemeAsync(body);
+        var response = await PostSchemeAsync(Scheme(operatorId, name: "  Packaging Scheme  "));
         var todayAfter = TodayInLondon();
         var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
@@ -62,6 +52,59 @@ public class CreateComplianceSchemeTests : IntegrationTestBase
         stored.CreatedAt.Should().NotBe(default);
         stored.UpdatedAt.Should().Be(stored.CreatedAt);
     }
+
+    [Fact]
+    public async Task UnknownOperator_ShouldBeBadRequestUnderItsKeyAndStoreNothing()
+    {
+        var unknownOperatorId = Guid.CreateVersion7();
+
+        var response = await PostSchemeAsync(Scheme(unknownOperatorId));
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, content);
+        var errors = JsonNode.Parse(content)!["errors"]!.AsObject();
+        errors.Select(error => error.Key).Should().Equal("complianceScheme.operatorOrganisationId");
+        errors["complianceScheme.operatorOrganisationId"]!
+            .AsArray()
+            .Select(message => message!.GetValue<string>())
+            .Should()
+            .Equal("No organisation has this id.");
+        (await StoredSchemesAsync(unknownOperatorId)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ServiceNotKnown_ShouldBeBadRequestUnderItsKeyAndStoreNothing()
+    {
+        var operatorId = await CreateOrganisationAsync();
+
+        var response = await PostSchemeAsync(Scheme(operatorId, service: "dwt"));
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, content);
+        (response.Content.Headers.ContentType?.MediaType).Should().Be("application/problem+json");
+        JsonNode.Parse(content)!["errors"]!
+            .AsObject()
+            .Select(error => error.Key)
+            .Should()
+            .Equal("complianceScheme.service");
+        (await StoredSchemesAsync(operatorId)).Should().BeEmpty();
+    }
+
+    private static object Scheme(
+        Guid operatorOrganisationId,
+        string name = "Packaging Scheme",
+        string service = "rpd"
+    ) =>
+        new
+        {
+            complianceScheme = new
+            {
+                name,
+                operatorOrganisationId,
+                service,
+                regulatorNation = "gb-eng",
+            },
+        };
 
     private static Task<HttpResponseMessage> PostSchemeAsync(object body) =>
         SendAsync(HttpMethod.Post, Testing.Endpoints.ComplianceSchemes.Post(), JsonContent.Create(body));
