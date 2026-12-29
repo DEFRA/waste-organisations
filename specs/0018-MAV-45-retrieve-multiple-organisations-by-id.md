@@ -207,7 +207,7 @@ One pull request: one read with one rule set. The unknown-id `400` is a possible
 |---|---|
 | External ids | Left out (author, 29 December 2026), so MAV-65 does not block this story. The other v2 organisation reads return none either (spec 0012, Decisions, "External ids"). The story that returns them adds them to the shared item, and this endpoint then returns them too |
 | Data | Current details only, the item of `GET /organisations/{id}` (author, 29 December 2026). This answers the story's first open question |
-| Unknown id | `400` naming every unknown id, and no organisation returned (author, 29 December 2026), in the pattern of spec 0010. The story records that Tim Nunn would like an error. A `200` with a list of the missing ids, and leaving them out silently, were considered and not chosen |
+| Unknown id | `400` naming every unknown id, and no organisation returned (author, 29 December 2026), in the pattern of spec 0010. The story records a preference for an error. A `200` with a list of the missing ids, and leaving them out silently, were considered and not chosen |
 | Repeated id | Returned once, not refused (author, 29 December 2026). Add-subsidiaries refuses a repeat because two items could carry different dates; in a read a repeat has no second meaning |
 | Order | Ascending `id` (author, 29 December 2026), as `GET /organisations/{id}/subsidiaries/{service}` |
 | Maximum | 100, enforced as spec 0015 does, as the story asks: `[MaxLength]`, and no item checks over the limit. The ids are counted as sent, so the count needs no parsing (assumption of this spec) |
