@@ -20,7 +20,7 @@ What is already in place:
 - **The read.** `OrganisationQueryExtensions.WithTypeAndCurrentAddresses` loads an organisation's type and its links with no `valid_to`. `PostgresOrganisationService.GetAsync` uses it for one id. No service method reads several organisations by id.
 - **The limit.** `AddSubsidiariesRequest` holds at most 100 items through `[MaxLength]`, and `AddSubsidiariesRequestValidator` stops at the count when a request is over it (spec 0015).
 - **An unknown id in a body.** `POST /organisations/{id}/subsidiaries/{service}` answers `400` with "No organisation has this id." under the JSON path of each item (spec 0010).
-- **Routing.** `/organisations/{id:guid}` does not match `bulk-get`, so `POST /organisations/bulk-get` gets `404` from routing today, in every version.
+- **Routing.** `/organisations/{id:guid}` does not match `bulk-get`, but its path does, so `POST /organisations/bulk-get` gets `405` with `Allow: GET, PUT` from routing today, in every version.
 
 Who benefits: RPD services, which the story is written for; and Meet Obligations and Manage Liabilities, which the Confluence page names as possible consumers.
 
