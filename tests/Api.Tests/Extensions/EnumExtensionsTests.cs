@@ -41,6 +41,7 @@ public class EnumExtensionsTests
     [InlineData("GB-XXX", null)]
     [InlineData("England", null)]
     [InlineData("0", null)]
+    [InlineData(" gb-eng ", null)]
     public void FindJsonValue_ShouldGiveTheJsonValueInAnyCaseOrNull(string value, string? expected)
     {
         value.FindJsonValue<RegulatorNation>().Should().Be(expected);
