@@ -240,6 +240,16 @@ public class CreateOrganisationExtensionsTests
     }
 
     [Fact]
+    public void ToEntity_WithRegulatorNationInLowerCase_ShouldStoreTheUpperCaseCode()
+    {
+        var request = Request(Item([AddressType.Registered])) with { RegulatorNation = "gb-wls" };
+
+        var organisation = request.ToEntity(OrganisationTypeId, UsageTypeIds, GivenValidFrom);
+
+        organisation.RegulatorNation.Should().Be("GB-WLS");
+    }
+
+    [Fact]
     public void ToEntity_ShouldStoreBlankOptionalPartsAsNull()
     {
         var request = Request(Item([AddressType.Principal]) with { AddressLine2 = " ", County = "\t" }) with
