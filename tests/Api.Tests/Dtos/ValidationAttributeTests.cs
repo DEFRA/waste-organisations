@@ -53,16 +53,18 @@ public class ValidationAttributeTests
     [InlineData("GB-WLS")]
     [InlineData("GB-NIR")]
     [InlineData(" GB-ENG ")]
-    public void JsonEnumValue_ShouldAcceptTheWireNames(string value)
+    [InlineData("gb-eng")]
+    [InlineData("Gb-Eng")]
+    [InlineData(" gb-eng ")]
+    public void JsonEnumValue_ShouldAcceptTheWireNamesInAnyCase(string value)
     {
         new JsonEnumValueAttribute<RegulatorNation>().IsValid(value).Should().BeTrue();
     }
 
-    // JsonStringEnumConverter would accept other casings, member names and numbers; the contract
-    // is the four codes as written
+    // JsonStringEnumConverter would accept member names and numbers; the contract is the four codes
+    // in any case
     [Theory]
     [InlineData("GB-XXX")]
-    [InlineData("gb-eng")]
     [InlineData("England")]
     [InlineData("0")]
     [InlineData("")]
