@@ -6,6 +6,7 @@ using AwesomeAssertions;
 using Defra.WasteOrganisations.Api.Authentication;
 using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Dtos;
+using Defra.WasteOrganisations.Api.Utils;
 using Defra.WasteOrganisations.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,6 +60,8 @@ public abstract class IntegrationTestBase
 
         return client;
     }
+
+    protected static DateOnly TodayInLondon() => new LondonClock(TimeProvider.System).Today;
 
     // Unique per test and per run, so a test never meets an address row another stored
     protected static string NewSuffix() => Guid.NewGuid().ToString("N")[..12];
