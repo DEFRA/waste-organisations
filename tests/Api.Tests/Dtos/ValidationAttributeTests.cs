@@ -79,6 +79,25 @@ public class ValidationAttributeTests
             .Be("The regulatorNation field must be one of GB-ENG, GB-SCT, GB-WLS, GB-NIR.");
     }
 
+    [Theory]
+    [InlineData("rpd")]
+    [InlineData(" rpd ")]
+    [InlineData("RPD")]
+    [InlineData("Rpd")]
+    [InlineData(null)]
+    public void WasteServiceCode_ShouldAcceptACodeInAnyCaseAndNull(string? value)
+    {
+        new WasteServiceCodeAttribute().IsValid(value).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("dwt")]
+    [InlineData("")]
+    public void WasteServiceCode_ShouldRejectAnythingElse(string value)
+    {
+        new WasteServiceCodeAttribute().IsValid(value).Should().BeFalse();
+    }
+
     // A missing value is reported once, by [Required], not again by the value check
     [Fact]
     public void MissingRegulatorNationAndType_ShouldEachBeReportedOnceAsRequired()
