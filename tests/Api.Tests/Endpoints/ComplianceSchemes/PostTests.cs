@@ -5,6 +5,7 @@ using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Services;
 using Defra.WasteOrganisations.Api.Utils;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 
@@ -88,6 +89,53 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
             TestContext.Current.CancellationToken
         );
         problem!.Errors.Keys.Should().BeEquivalentTo("complianceScheme.service");
+        await ShouldNotHaveCalledTheService();
+    }
+
+    [Fact]
+    public async Task WhenNoCredentials_ShouldBeUnauthorizedWithEmptyBody()
+    {
+        var response = await SendPost(Scheme(), CreateClient(addAuthorizationHeader: false));
+
+        await ShouldBeEmpty(response, HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task WhenReadOnlyCredentials_ShouldBeForbiddenWithEmptyBody()
+    {
+        var response = await SendPost(Scheme(), CreateClient(testUser: TestUser.ReadOnly));
+
+        await ShouldBeEmpty(response, HttpStatusCode.Forbidden);
+    }
+
+    // v1 has no endpoint on this path, so routing matches nothing
+    [Theory]
+    [InlineData(null)]
+    [InlineData($"{MediaType}; version=1")]
+    public async Task WhenVersion2NotRequested_ShouldBeNotFoundWithEmptyBody(string? acceptHeaderValue)
+    {
+        var response = await SendPost(Scheme(), acceptHeaderValue: acceptHeaderValue);
+
+        await ShouldBeEmpty(response, HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task WhenVersion3Requested_ShouldBeNotAcceptable()
+    {
+        var response = await SendPost(Scheme(), acceptHeaderValue: $"{MediaType}; version=3");
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotAcceptable);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(TestContext.Current.CancellationToken);
+        problem!.Detail.Should().Be("Unsupported API version");
+        await ShouldNotHaveCalledTheService();
+    }
+
+    private async Task ShouldBeEmpty(HttpResponseMessage response, HttpStatusCode statusCode)
+    {
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(statusCode);
+        content.Should().BeEmpty();
         await ShouldNotHaveCalledTheService();
     }
 
