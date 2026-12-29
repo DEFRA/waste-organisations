@@ -41,6 +41,24 @@ public class ComplianceSchemeServiceTests
         Lookup.Commands.Should().ContainSingle().Which.Should().Contain(scheme.OperatorOrganisationId);
     }
 
+    [Fact]
+    public async Task CreateAsync_WhenTheOperatorIsStored_ShouldSaveTheSchemeOnceAndLogItsIdOnly()
+    {
+        Lookup.Stored = true;
+        var scheme = Scheme();
+
+        var result = await Subject.CreateAsync(scheme, TestContext.Current.CancellationToken);
+
+        result.Should().BeOfType<ComplianceSchemeCreated>().Which.Scheme.Should().BeSameAs(scheme);
+        var saved = Context.Saves.Should().ContainSingle().Which.Should().ContainSingle().Subject;
+        saved.Scheme.Should().BeSameAs(scheme);
+        saved.State.Should().Be(EntityState.Added);
+        Logger.Entries.Should().NotContain(entry => entry.Message.Contains(scheme.Name));
+        var entry = Logger.Entries.Should().ContainSingle().Subject;
+        entry.Level.Should().Be(LogLevel.Information);
+        entry.Message.Should().Be($"Created compliance scheme with id '{scheme.Id}'");
+    }
+
     private static ComplianceScheme Scheme() =>
         new()
         {
