@@ -1,0 +1,127 @@
+using System.Data;
+using System.Data.Common;
+using AwesomeAssertions;
+using Defra.WasteOrganisations.Api.Data;
+using Defra.WasteOrganisations.Api.Data.Postgres;
+using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
+using Defra.WasteOrganisations.Api.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging;
+
+namespace Defra.WasteOrganisations.Api.Tests.Services;
+
+// The real operator look-up runs on a context whose connection never opens; OperatorLookup answers
+// it and the save is faked. Api.IntegrationTests prove the query and the row against Postgres
+public class ComplianceSchemeServiceTests
+{
+    private OperatorLookup Lookup { get; } = new();
+    private FakeContext Context { get; }
+    private RecordingLogger Logger { get; } = new();
+    private ComplianceSchemeService Subject { get; }
+
+    public ComplianceSchemeServiceTests()
+    {
+        Context = new FakeContext(Lookup);
+        Subject = new ComplianceSchemeService(Context, Logger);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenNoOrganisationHasTheOperatorId_ShouldGiveOperatorOrganisationNotFoundAndSaveNothing()
+    {
+        Lookup.Stored = false;
+        var scheme = Scheme();
+
+        var result = await Subject.CreateAsync(scheme, TestContext.Current.CancellationToken);
+
+        result.Should().BeOfType<OperatorOrganisationNotFound>();
+        Context.Saves.Should().BeEmpty();
+        Context.ChangeTracker.Entries().Should().BeEmpty();
+        Logger.Entries.Should().BeEmpty();
+        Lookup.Commands.Should().ContainSingle().Which.Should().Contain(scheme.OperatorOrganisationId);
+    }
+
+    private static ComplianceScheme Scheme() =>
+        new()
+        {
+            Id = Guid.CreateVersion7(),
+            OperatorOrganisationId = Guid.CreateVersion7(),
+            Name = "Northern Packaging Scheme",
+            Service = WasteServiceCodes.Rpd,
+            RegulatorNation = "GB-ENG",
+            ValidFrom = new DateOnly(2026, 12, 29),
+        };
+
+    private sealed class NoOpenConnectionInterceptor : DbConnectionInterceptor
+    {
+        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(
+            DbConnection connection,
+            ConnectionEventData eventData,
+            InterceptionResult result,
+            CancellationToken cancellationToken = default
+        ) => ValueTask.FromResult(InterceptionResult.Suppress());
+    }
+
+    private sealed class OperatorLookup : DbCommandInterceptor
+    {
+        /// <summary>Whether an organisation has the operator id; the one row of each look-up holds it.</summary>
+        public bool Stored { get; set; }
+
+        /// <summary>The parameter values of each command, in call order.</summary>
+        public List<List<object?>> Commands { get; } = [];
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default
+        )
+        {
+            Commands.Add(command.Parameters.Cast<DbParameter>().Select(parameter => parameter.Value).ToList());
+
+            var rows = new DataTable();
+            rows.Columns.Add("exists", typeof(bool));
+            rows.Rows.Add(Stored);
+
+            return ValueTask.FromResult(InterceptionResult<DbDataReader>.SuppressWithResult(rows.CreateDataReader()));
+        }
+    }
+
+    private sealed class FakeContext(OperatorLookup lookup)
+        : PostgresDbContext(
+            new DbContextOptionsBuilder<PostgresDbContext>()
+                .UseNpgsql("Host=127.0.0.1;Database=waste_organisations")
+                .AddInterceptors(new NoOpenConnectionInterceptor(), lookup)
+                .Options
+        )
+    {
+        /// <summary>The schemes tracked at each save, with their state.</summary>
+        public List<List<(ComplianceScheme Scheme, EntityState State)>> Saves { get; } = [];
+
+        public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        {
+            Saves.Add(ChangeTracker.Entries<ComplianceScheme>().Select(entry => (entry.Entity, entry.State)).ToList());
+            ChangeTracker.AcceptAllChanges();
+
+            return Task.FromResult(0);
+        }
+    }
+
+    private sealed class RecordingLogger : ILogger<ComplianceSchemeService>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter
+        ) => Entries.Add((logLevel, formatter(state, exception)));
+    }
+}
