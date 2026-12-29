@@ -7,7 +7,8 @@ namespace Defra.WasteOrganisations.Api.Data;
 /// <summary>
 /// Maps the organisation schema owned by the Liquibase changelog in <c>changelog/</c>:
 /// <c>organisation</c>, <c>organisation_type</c>, <c>address_usagetype</c>, <c>address</c>,
-/// <c>organisation_address</c> and <c>subsidiary</c>. EF Core never creates or migrates the schema.
+/// <c>organisation_address</c>, <c>subsidiary</c> and <c>compliance_scheme</c>. EF Core never creates or
+/// migrates the schema.
 /// </summary>
 [ExcludeFromCodeCoverage(Justification = "See integration tests")]
 public class PostgresDbContext(DbContextOptions<PostgresDbContext> options) : DbContext(options)
@@ -18,6 +19,7 @@ public class PostgresDbContext(DbContextOptions<PostgresDbContext> options) : Db
     public DbSet<Address> Addresses => Set<Address>();
     public DbSet<OrganisationAddress> OrganisationAddresses => Set<OrganisationAddress>();
     public DbSet<Subsidiary> Subsidiaries => Set<Subsidiary>();
+    public DbSet<ComplianceScheme> ComplianceSchemes => Set<ComplianceScheme>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -27,5 +29,6 @@ public class PostgresDbContext(DbContextOptions<PostgresDbContext> options) : Db
         modelBuilder.ApplyConfiguration(new AddressConfiguration());
         modelBuilder.ApplyConfiguration(new OrganisationAddressConfiguration());
         modelBuilder.ApplyConfiguration(new SubsidiaryConfiguration());
+        modelBuilder.ApplyConfiguration(new ComplianceSchemeConfiguration());
     }
 }
