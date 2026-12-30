@@ -38,4 +38,11 @@ public interface IPostgresOrganisationService
     /// row has the id.
     /// </summary>
     Task<Organisation?> GetAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Reads the organisations with the given ids in one untracked query, each with its organisation
+    /// type and only its current links, in ascending id order. Returns <see cref="OrganisationsNotFound"/>
+    /// with the distinct ids that no organisation has, if any; otherwise <see cref="OrganisationsFound"/>.
+    /// </summary>
+    Task<BulkGetOrganisationsResult> BulkGetAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 }

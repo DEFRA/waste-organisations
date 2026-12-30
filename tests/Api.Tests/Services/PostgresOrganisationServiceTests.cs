@@ -317,6 +317,62 @@ public class PostgresOrganisationServiceTests
         sql.Split("valid_to IS NULL").Should().HaveCount(2);
     }
 
+    [Fact]
+    public async Task BulkGetAsync_WhenEveryIdIsFound_ShouldGiveTheOrganisations()
+    {
+        var first = StoredOrganisation();
+        var second = StoredOrganisation();
+        Subject.StoredOrganisations.AddRange([first, second]);
+
+        var result = await Subject.BulkGetAsync([second.Id, first.Id], TestContext.Current.CancellationToken);
+
+        result
+            .Should()
+            .BeOfType<OrganisationsFound>()
+            .Which.Organisations.Should()
+            .Equal(new[] { first, second }.OrderBy(organisation => organisation.Id));
+    }
+
+    [Fact]
+    public async Task BulkGetAsync_WhenOneOfTwoIdsIsUnknown_ShouldGiveThatIdOnly()
+    {
+        var stored = StoredOrganisation();
+        Subject.StoredOrganisations.Add(stored);
+        var unknownId = Guid.CreateVersion7();
+
+        var result = await Subject.BulkGetAsync([stored.Id, unknownId], TestContext.Current.CancellationToken);
+
+        result.Should().BeOfType<OrganisationsNotFound>().Which.OrganisationIds.Should().Equal(unknownId);
+    }
+
+    [Fact]
+    public async Task BulkGetAsync_WithARepeatedId_ShouldQueryItOnce()
+    {
+        var stored = StoredOrganisation();
+        Subject.StoredOrganisations.Add(stored);
+
+        var result = await Subject.BulkGetAsync([stored.Id, stored.Id], TestContext.Current.CancellationToken);
+
+        Subject.OrganisationQueries.Should().ContainSingle().Which.Should().Equal(stored.Id);
+        result.Should().BeOfType<OrganisationsFound>().Which.Organisations.Should().Equal(stored);
+    }
+
+    [Fact]
+    public void BulkGetAsync_ShouldReadOnlyCurrentLinksInIdOrder()
+    {
+        var sql = Subject.OrganisationsWithIdsSql([Guid.NewGuid(), Guid.NewGuid()]);
+
+        sql.Split("valid_to IS NULL").Should().HaveCount(2);
+        sql.Should().MatchRegex(@"ORDER BY \w+\.id");
+        // The collection include orders the SQL by id on its own, so only the query proves the order.
+        // This checks the query's shape, not its result: a harmless rewrite of the query, such as
+        // moving the OrderBy or renaming its lambda parameter, fails it, and is expected to update it
+        Subject
+            .OrganisationsWithIdsExpression([Guid.NewGuid()])
+            .Should()
+            .MatchRegex(@"\.OrderBy\((\w+) => \1\.Id\)");
+    }
+
     private async Task<Organisation> CreatedAsync(Organisation organisation)
     {
         var result = await Subject.CreateAsync(organisation, TestContext.Current.CancellationToken);
@@ -357,6 +413,15 @@ public class PostgresOrganisationServiceTests
             TownOrCity = "Testville",
             Postcode = "AB1 2CD",
             CountryIso = "GB",
+        };
+
+    private static Organisation StoredOrganisation() =>
+        new()
+        {
+            Id = Guid.CreateVersion7(),
+            Name = "Acme Waste Ltd",
+            RegulatorNation = "GB-ENG",
+            ValidFrom = GivenValidFrom,
         };
 
     // A fresh instance per look-up, as a query returns
@@ -437,6 +502,33 @@ public class PostgresOrganisationServiceTests
         public int OrganisationLookups { get; private set; }
 
         public string CurrentAddressesSql(Guid id) => OrganisationWithCurrentAddresses(id).ToQueryString();
+
+        /// <summary>The rows the organisations query finds, filtered by id and ordered by id, as the query does.</summary>
+        public List<Organisation> StoredOrganisations { get; } = [];
+
+        /// <summary>The ids of each organisations query, in turn.</summary>
+        public List<IReadOnlyCollection<Guid>> OrganisationQueries { get; } = [];
+
+        public string OrganisationsWithIdsSql(IReadOnlyCollection<Guid> ids) =>
+            OrganisationsWithIds(ids).ToQueryString();
+
+        public string OrganisationsWithIdsExpression(IReadOnlyCollection<Guid> ids) =>
+            OrganisationsWithIds(ids).Expression.ToString();
+
+        protected override Task<List<Organisation>> FindOrganisationsAsync(
+            IReadOnlyCollection<Guid> ids,
+            CancellationToken cancellationToken
+        )
+        {
+            OrganisationQueries.Add(ids);
+
+            return Task.FromResult(
+                StoredOrganisations
+                    .Where(organisation => ids.Contains(organisation.Id))
+                    .OrderBy(organisation => organisation.Id)
+                    .ToList()
+            );
+        }
 
         protected override Task<OrganisationType?> FindOrganisationTypeAsync(
             Guid id,
