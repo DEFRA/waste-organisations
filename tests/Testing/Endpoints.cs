@@ -28,6 +28,8 @@ public static class Endpoints
 
         public static string Post() => Root;
 
+        public static string BulkGet() => $"{Root}/bulk-get";
+
         public static string Put(string id) => Get(id);
 
         public static string Put(Guid id) => Put(id.ToString());

@@ -17,6 +17,7 @@ public static class Endpoints
 
         app.MapOrganisationsPost();
         app.MapOrganisationsGetDetails();
+        app.MapOrganisationsBulkGet();
 
         app.MapSubsidiariesPost();
         app.MapSubsidiariesGet();
