@@ -49,7 +49,7 @@ Who benefits: RPD services and Manage Account, which get schemes in the source o
 }
 ```
 
-Every member is required. Each is bound as a string and trimmed before it is checked and stored, so a wrong value is a validation error under its JSON path and not an unreadable body.
+Every member is required. Each is bound as a string and trimmed before it is checked and stored, so a wrong value is a validation error under its JSON path and not an unreadable body. The one exception is the length of `name`, which counts the value as sent, before it is trimmed (Decisions, "Design and tests of slice 4").
 
 | Member | Rule | Message when broken |
 |---|---|---|

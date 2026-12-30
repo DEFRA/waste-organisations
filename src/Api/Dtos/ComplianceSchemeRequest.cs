@@ -7,7 +7,8 @@ namespace Defra.WasteOrganisations.Api.Dtos;
 /// <summary>
 /// A compliance scheme to create. Every member is required and bound as a string, and every string
 /// is trimmed before it is validated and stored, so a value in the wrong format is a validation
-/// error under its JSON path and not an unreadable body.
+/// error under its JSON path and not an unreadable body. The one exception is the length of
+/// <c>name</c>, which counts the value as sent, before it is trimmed.
 /// </summary>
 public record ComplianceSchemeRequest : IValidatableObject
 {

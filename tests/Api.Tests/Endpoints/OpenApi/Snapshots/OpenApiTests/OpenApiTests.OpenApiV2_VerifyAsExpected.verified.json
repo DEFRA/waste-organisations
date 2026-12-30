@@ -681,7 +681,7 @@
             "description": "The nation whose regulator the scheme deals with, in any case: `GB-ENG`,\n`GB-SCT`, `GB-WLS` or `GB-NIR`."
           }
         },
-        "description": "A compliance scheme to create. Every member is required and bound as a string, and every string\nis trimmed before it is validated and stored, so a value in the wrong format is a validation\nerror under its JSON path and not an unreadable body."
+        "description": "A compliance scheme to create. Every member is required and bound as a string, and every string\nis trimmed before it is validated and stored, so a value in the wrong format is a validation\nerror under its JSON path and not an unreadable body. The one exception is the length of\n`name`, which counts the value as sent, before it is trimmed."
       },
       "ComplianceSchemeResponse": {
         "required": [
