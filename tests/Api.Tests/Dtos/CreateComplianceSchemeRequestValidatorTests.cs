@@ -87,6 +87,7 @@ public class CreateComplianceSchemeRequestValidatorTests
     [Theory]
     [InlineData("name", null, "The name field is required.")]
     [InlineData("name", " ", "The name field is required.")]
+    [InlineData("name", "Acme\0Scheme", "The name field must not contain a null character.")]
     [InlineData("operatorOrganisationId", null, "The operatorOrganisationId field is required.")]
     [InlineData("operatorOrganisationId", " ", "The operatorOrganisationId field is required.")]
     [InlineData("operatorOrganisationId", "not-a-guid", "The operatorOrganisationId field must be a GUID.")]

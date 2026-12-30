@@ -21,7 +21,9 @@ public record ComplianceSchemeRequest : IValidatableObject
 
     internal const int MaxNameLength = 100;
 
-    /// <summary>The name of the scheme. Must not be blank, and at most 100 characters.</summary>
+    /// <summary>
+    /// The name of the scheme. Must not be blank or hold a null character, and at most 100 characters.
+    /// </summary>
     [JsonPropertyName(NameMember)]
     [Required]
     [MaxLength(MaxNameLength, ErrorMessage = "The {0} field must be at most {1} characters.")]
@@ -55,6 +57,14 @@ public record ComplianceSchemeRequest : IValidatableObject
     // A missing or blank value is already reported by its Required attribute
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        // Postgres cannot store a null character in text, so the save would fail with a 500
+        // (spec 0017, Decisions, "Null character in name")
+        if (Name?.Contains('\0') == true)
+            yield return new ValidationResult(
+                $"The {NameMember} field must not contain a null character.",
+                [NameMember]
+            );
+
         if (!string.IsNullOrWhiteSpace(OperatorOrganisationId) && ParseOperatorOrganisationId() is null)
             yield return new ValidationResult(
                 $"The {OperatorOrganisationIdMember} field must be a GUID.",

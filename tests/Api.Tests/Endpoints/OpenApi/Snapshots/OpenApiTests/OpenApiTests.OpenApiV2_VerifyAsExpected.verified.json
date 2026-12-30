@@ -656,7 +656,7 @@
           "name": {
             "maxLength": 100,
             "type": "string",
-            "description": "The name of the scheme. Must not be blank, and at most 100 characters."
+            "description": "The name of the scheme. Must not be blank or hold a null character, and at most 100 characters."
           },
           "operatorOrganisationId": {
             "type": "string",
