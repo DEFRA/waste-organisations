@@ -1,0 +1,9 @@
+﻿{
+  "complianceScheme": {
+    "id": "Guid_1",
+    "name": "Packaging Scheme",
+    "operatorOrganisationId": "Guid_2",
+    "service": "RPD",
+    "regulatorNation": "GB-ENG"
+  }
+}
