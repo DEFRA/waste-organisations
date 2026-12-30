@@ -719,7 +719,7 @@
             "$ref": "#/components/schemas/RegulatorNation"
           }
         },
-        "description": "A stored compliance scheme, with every string as it was stored: the name trimmed, and the\nservice and the nation as upper case codes. It has these five members and no other (spec 0017,\nDecisions, \"Response members\")."
+        "description": "A stored compliance scheme, with every string as it was stored: the name trimmed, and the\nservice and the nation as upper case codes."
       },
       "CreateComplianceSchemeRequest": {
         "required": [

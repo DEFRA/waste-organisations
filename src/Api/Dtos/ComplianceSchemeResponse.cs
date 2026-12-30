@@ -4,9 +4,11 @@ namespace Defra.WasteOrganisations.Api.Dtos;
 
 /// <summary>
 /// A stored compliance scheme, with every string as it was stored: the name trimmed, and the
-/// service and the nation as upper case codes. It has these five members and no other (spec 0017,
-/// Decisions, "Response members").
+/// service and the nation as upper case codes.
 /// </summary>
+/// <remarks>
+/// It has these five members and no other (spec 0017, Decisions, "Response members").
+/// </remarks>
 public record ComplianceSchemeResponse
 {
     internal const string ServiceMember = "service";
