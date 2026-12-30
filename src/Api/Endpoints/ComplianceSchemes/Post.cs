@@ -4,6 +4,7 @@ using Defra.WasteOrganisations.Api.Mapping;
 using Defra.WasteOrganisations.Api.Services;
 using Defra.WasteOrganisations.Api.Utils;
 using Defra.WasteOrganisations.Api.Versioning;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Defra.WasteOrganisations.Api.Endpoints.ComplianceSchemes;
@@ -37,6 +38,7 @@ public static class Post
         [FromBody] CreateComplianceSchemeRequest request,
         [FromServices] IComplianceSchemeService complianceSchemeService,
         [FromServices] ILondonClock londonClock,
+        HttpContext httpContext,
         CancellationToken cancellationToken
     )
     {
@@ -49,6 +51,11 @@ public static class Post
                 created.ToResponse()
             ),
             OperatorOrganisationNotFound notFound => TypedResults.ValidationProblem(notFound.ToNotFoundErrors()),
+            ComplianceSchemeAlreadyExists { ExistingId: var existingId } => AlreadyExists(
+                httpContext,
+                SchemePath(existingId),
+                existingId
+            ),
             _ => throw new InvalidOperationException(
                 $"Unknown create-compliance-scheme result {result.GetType().Name}"
             ),
@@ -57,4 +64,20 @@ public static class Post
 
     // Built from the literal route: no read endpoint is named yet (spec 0017, Decisions)
     private static string SchemePath(Guid id) => $"{Route}/{id}";
+
+    private static ProblemHttpResult AlreadyExists(HttpContext httpContext, string location, Guid existingId)
+    {
+        httpContext.Response.Headers.Location = location;
+
+        return TypedResults.Problem(
+            new CreateComplianceSchemeConflictResponse
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Compliance scheme already exists",
+                Detail =
+                    "A compliance scheme with this operatorOrganisationId, service, regulatorNation and name already exists.",
+                ComplianceSchemeId = existingId,
+            }
+        );
+    }
 }

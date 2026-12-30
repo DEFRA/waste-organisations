@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Services;
@@ -76,6 +77,33 @@ public class PostTests(ApiWebApplicationFactory factory, ITestOutputHelper outpu
                     ["complianceScheme.operatorOrganisationId"] = ["No organisation has this id."],
                 }
             );
+    }
+
+    [Fact]
+    public async Task WhenSchemeAlreadyExists_ShouldBeConflictWithTheExistingId()
+    {
+        var existingId = new Guid("0199c0f6-2a3b-7d4e-8f5a-6c7d8e9f0a1b");
+        MockComplianceSchemeService
+            .CreateAsync(Arg.Any<ComplianceScheme>(), Arg.Any<CancellationToken>())
+            .Returns(new ComplianceSchemeAlreadyExists(existingId));
+
+        var response = await SendPost(Scheme());
+        var problem = JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!;
+
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (response.Content.Headers.ContentType?.MediaType).Should().Be("application/problem+json");
+        response.Headers.Location.Should().Be($"/compliance-schemes/{existingId}");
+        problem["type"]!.GetValue<string>().Should().Be("https://tools.ietf.org/html/rfc9110#section-15.5.10");
+        problem["title"]!.GetValue<string>().Should().Be("Compliance scheme already exists");
+        problem["status"]!.GetValue<int>().Should().Be(409);
+        problem["detail"]!
+            .GetValue<string>()
+            .Should()
+            .Be(
+                "A compliance scheme with this operatorOrganisationId, service, regulatorNation and name already exists."
+            );
+        problem["complianceSchemeId"]!.GetValue<Guid>().Should().Be(existingId);
+        problem["traceId"]!.GetValue<string>().Should().NotBeNullOrWhiteSpace();
     }
 
     [Fact]
