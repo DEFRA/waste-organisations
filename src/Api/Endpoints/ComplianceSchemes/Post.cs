@@ -20,10 +20,11 @@ public static class Post
             .WithTags("Compliance schemes")
             .WithSummary("Create compliance scheme")
             .WithDescription(
-                "Create a compliance scheme for an operator, a service and a regulator nation. The service and the regulator nation are accepted in any case; both are returned in upper case. The operator is a stored organisation; an operatorOrganisationId that no organisation has gives 400."
+                "Create a compliance scheme for an operator, a service and a regulator nation. The service and the regulator nation are accepted in any case; both are returned in upper case. The operator is a stored organisation; an operatorOrganisationId that no organisation has gives 400. A scheme with the same operator, service, regulator nation and name, compared without regard to case, gives 409 with the id of the existing scheme in complianceSchemeId and in the Location header."
             )
             .Produces<CreateComplianceSchemeResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
+            .Produces<CreateComplianceSchemeConflictResponse>(StatusCodes.Status409Conflict, "application/problem+json")
             .ProducesProblem(StatusCodes.Status500InternalServerError)
             .RequireAuthorization(PolicyNames.Write)
             .WithApiVersions(2)
