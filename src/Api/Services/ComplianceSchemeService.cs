@@ -57,7 +57,10 @@ public sealed class ComplianceSchemeService(PostgresDbContext context, ILogger<C
                 stored.OperatorOrganisationId == scheme.OperatorOrganisationId
                 && stored.Service == scheme.Service
                 && stored.RegulatorNation == scheme.RegulatorNation
+                // EF Core cannot translate string.Equals with a StringComparison to SQL
+#pragma warning disable CA1862
                 && stored.Name.ToLower() == EF.Parameter(scheme.Name).ToLower()
+#pragma warning restore CA1862
             )
             .Select(stored => (Guid?)stored.Id)
             .FirstOrDefaultAsync(cancellationToken);
