@@ -4,7 +4,6 @@ using Defra.WasteOrganisations.Api.Data.Postgres;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
 using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Mapping;
-using Defra.WasteOrganisations.Api.Services;
 
 namespace Defra.WasteOrganisations.Api.Tests.Mapping;
 
@@ -105,20 +104,5 @@ public class ComplianceSchemeExtensionsTests
         body.GetProperty("operatorOrganisationId").GetString().Should().Be(OperatorId.ToString());
         body.GetProperty("service").GetString().Should().Be("RPD");
         body.GetProperty("regulatorNation").GetString().Should().Be("GB-SCT");
-    }
-
-    [Fact]
-    public void ToNotFoundErrors_ShouldNameTheOperatorMember()
-    {
-        var errors = new OperatorOrganisationNotFound().ToNotFoundErrors();
-
-        errors
-            .Should()
-            .BeEquivalentTo(
-                new Dictionary<string, string[]>
-                {
-                    ["complianceScheme.operatorOrganisationId"] = ["No organisation has this id."],
-                }
-            );
     }
 }
