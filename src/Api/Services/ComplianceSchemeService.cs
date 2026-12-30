@@ -6,14 +6,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Defra.WasteOrganisations.Api.Services;
 
 /// <summary>
-/// Stores a compliance scheme through the request's <see cref="PostgresDbContext"/> when an
-/// organisation has its operator id, read untracked, in one save with no explicit transaction
-/// (spec 0017, Persistence). Before the save, an untracked look-up finds a stored scheme with the
-/// same operator, service, regulator nation and name, compared with <c>lower(name)</c> as
-/// <c>ux_compliance_scheme_identity</c> compares it, and refuses the create with its id. A save that
-/// violates that index clears the change tracker and refuses with the id a fresh look-up finds; the
-/// save is not retried, because a clashing scheme can never be stored, and the violation is thrown
-/// when that look-up finds no scheme.
+/// Stores a compliance scheme when an organisation has its operator id (spec 0017, Persistence).
+/// The look-up compares <c>lower(name)</c>, as <c>ux_compliance_scheme_identity</c> does, so the
+/// two cannot disagree. A save that violates the index is not retried, because a clashing scheme
+/// can never be stored.
 /// </summary>
 public sealed class ComplianceSchemeService(PostgresDbContext context, ILogger<ComplianceSchemeService> logger)
     : IComplianceSchemeService
