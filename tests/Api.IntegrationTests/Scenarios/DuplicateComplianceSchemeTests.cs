@@ -1,0 +1,99 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using AwesomeAssertions;
+using Defra.WasteOrganisations.Api.Data;
+using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
+using Defra.WasteOrganisations.Api.Dtos;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Defra.WasteOrganisations.Api.IntegrationTests.Scenarios;
+
+// The v2 create refusing a stored compliance scheme (spec 0017, What counts as a duplicate), against the Compose stack
+public class DuplicateComplianceSchemeTests : IntegrationTestBase
+{
+    [Fact]
+    public async Task SameRequestTwice_ShouldBeConflictAndStoreNothing()
+    {
+        var operatorId = await CreateOrganisationAsync();
+        var body = Scheme(operatorId);
+        var createdId = await CreateSchemeAsync(body);
+
+        var before = await StoredSchemesAsync(operatorId);
+        var second = await PostSchemeAsync(body);
+        var after = await StoredSchemesAsync(operatorId);
+
+        await ShouldBeConflictAsync(second, createdId);
+        before.Should().ContainSingle().Which.Id.Should().Be(createdId);
+        after.Should().BeEquivalentTo(before);
+    }
+
+    private static async Task<Guid> CreateSchemeAsync(object body)
+    {
+        var response = await PostSchemeAsync(body);
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        response.StatusCode.Should().Be(HttpStatusCode.Created, content);
+
+        var created = await response.Content.ReadFromJsonAsync<CreateComplianceSchemeResponse>(
+            TestContext.Current.CancellationToken
+        );
+
+        return created!.ComplianceScheme.Id;
+    }
+
+    private static async Task ShouldBeConflictAsync(HttpResponseMessage response, Guid existingId)
+    {
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var problem = JsonNode.Parse(content)!;
+
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict, content);
+        response.Headers.Location.Should().Be($"/compliance-schemes/{existingId}");
+        problem["title"]!.GetValue<string>().Should().Be("Compliance scheme already exists");
+        problem["status"]!.GetValue<int>().Should().Be(409);
+        problem["detail"]!
+            .GetValue<string>()
+            .Should()
+            .Be(
+                "A compliance scheme with this operatorOrganisationId, service, regulatorNation and name already exists."
+            );
+        problem["complianceSchemeId"]!.GetValue<Guid>().Should().Be(existingId);
+    }
+
+    private static object Scheme(
+        Guid operatorOrganisationId,
+        string name = "Packaging Compliance Scheme",
+        string service = "RPD",
+        string regulatorNation = "GB-ENG"
+    ) =>
+        new
+        {
+            complianceScheme = new
+            {
+                name,
+                operatorOrganisationId,
+                service,
+                regulatorNation,
+            },
+        };
+
+    private static Task<HttpResponseMessage> PostSchemeAsync(object body, HttpClient? client = null) =>
+        SendAsync(
+            HttpMethod.Post,
+            Testing.Endpoints.ComplianceSchemes.Post(),
+            JsonContent.Create(body),
+            client: client
+        );
+
+    private static async Task<List<ComplianceScheme>> StoredSchemesAsync(Guid operatorOrganisationId)
+    {
+        await using var provider = BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<PostgresDbContext>();
+
+        return await context
+            .ComplianceSchemes.AsNoTracking()
+            .Where(scheme => scheme.OperatorOrganisationId == operatorOrganisationId)
+            .ToListAsync(TestContext.Current.CancellationToken);
+    }
+}
