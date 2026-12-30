@@ -8,6 +8,7 @@ using Defra.WasteOrganisations.Api.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace Defra.WasteOrganisations.Api.Tests.Services;
 
@@ -84,6 +85,28 @@ public class ComplianceSchemeServiceTests
             .Contain([scheme.OperatorOrganisationId, scheme.Service, scheme.RegulatorNation, scheme.Name]);
     }
 
+    [Fact]
+    public async Task CreateAsync_WhenTheSaveViolatesTheIdentityIndex_ShouldRefuseAfterAFreshLookUp()
+    {
+        Lookup.Stored = true;
+        Context.Failures.Enqueue(UniqueViolation("ux_compliance_scheme_identity"));
+        var holderId = Guid.CreateVersion7();
+        Schemes.Holders.Enqueue(null);
+        Schemes.Holders.Enqueue(holderId);
+        var scheme = Scheme();
+
+        var result = await Subject.CreateAsync(scheme, TestContext.Current.CancellationToken);
+
+        result.Should().Be(new ComplianceSchemeAlreadyExists(holderId));
+        Context.Saves.Should().ContainSingle().Which.Should().ContainSingle().Which.Scheme.Should().BeSameAs(scheme);
+        Context.ChangeTracker.Entries().Should().BeEmpty();
+        Schemes.Commands.Should().HaveCount(2);
+        Logger.Entries.Should().NotContain(entry => entry.Message.Contains(scheme.Name));
+        var entry = Logger.Entries.Should().ContainSingle().Subject;
+        entry.Level.Should().Be(LogLevel.Information);
+        entry.Message.Should().Be($"Create refused: compliance scheme '{holderId}' already holds these values");
+    }
+
     private static ComplianceScheme Scheme() =>
         new()
         {
@@ -94,6 +117,18 @@ public class ComplianceSchemeServiceTests
             RegulatorNation = "GB-ENG",
             ValidFrom = new DateOnly(2026, 12, 29),
         };
+
+    private static DbUpdateException UniqueViolation(string constraintName) =>
+        new(
+            "An error occurred while saving the entity changes.",
+            new PostgresException(
+                "Failed",
+                "ERROR",
+                "ERROR",
+                PostgresErrorCodes.UniqueViolation,
+                constraintName: constraintName
+            )
+        );
 
     private sealed class NoOpenConnectionInterceptor : DbConnectionInterceptor
     {
@@ -172,12 +207,19 @@ public class ComplianceSchemeServiceTests
                 .Options
         )
     {
+        /// <summary>The failure each save throws, in call order; a missing entry lets the save succeed.</summary>
+        public Queue<DbUpdateException> Failures { get; } = new();
+
         /// <summary>The schemes tracked at each save, with their state.</summary>
         public List<List<(ComplianceScheme Scheme, EntityState State)>> Saves { get; } = [];
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
             Saves.Add(ChangeTracker.Entries<ComplianceScheme>().Select(entry => (entry.Entity, entry.State)).ToList());
+
+            if (Failures.TryDequeue(out var failure))
+                throw failure;
+
             ChangeTracker.AcceptAllChanges();
 
             return Task.FromResult(0);

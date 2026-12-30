@@ -1,5 +1,6 @@
 using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Data.Postgres.Entities;
+using Defra.WasteOrganisations.Api.Extensions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Defra.WasteOrganisations.Api.Services;
@@ -12,6 +13,8 @@ namespace Defra.WasteOrganisations.Api.Services;
 public sealed class ComplianceSchemeService(PostgresDbContext context, ILogger<ComplianceSchemeService> logger)
     : IComplianceSchemeService
 {
+    private const string IdentityIndex = "ux_compliance_scheme_identity";
+
     public async Task<CreateComplianceSchemeResult> CreateAsync(
         ComplianceScheme scheme,
         CancellationToken cancellationToken
@@ -27,7 +30,20 @@ public sealed class ComplianceSchemeService(PostgresDbContext context, ILogger<C
             return AlreadyExists(existingId);
 
         context.ComplianceSchemes.Add(scheme);
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.IsUniqueViolationOf(IdentityIndex))
+        {
+            // A clashing scheme can never be stored, so the save is not retried (spec 0017, Persistence)
+            context.ChangeTracker.Clear();
+
+            if (await FindSchemeIdAsync(scheme, cancellationToken) is not { } holderId)
+                throw;
+
+            return AlreadyExists(holderId);
+        }
 
         logger.LogInformation("Created compliance scheme with id '{ComplianceSchemeId}'", scheme.Id);
 
