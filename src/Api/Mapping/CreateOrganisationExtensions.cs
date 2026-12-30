@@ -16,8 +16,9 @@ public static class CreateOrganisationExtensions
 {
     /// <summary>
     /// Builds the organisation to store from a validated request. Every string is trimmed,
-    /// <c>companiesHouseNumber</c> and <c>countryIso</c> are upper-cased, <c>postcode</c> is
-    /// normalised by the rules of spec 0007, Postcodes, and a blank optional part becomes null.
+    /// <c>companiesHouseNumber</c> and <c>countryIso</c> are upper-cased, <c>regulatorNation</c> is
+    /// stored as its upper case code (spec 0017, Decisions), <c>postcode</c> is normalised by the
+    /// rules of spec 0007, Postcodes, and a blank optional part becomes null.
     /// Items holding the same six normalised address parts share one <see cref="Address"/>, since
     /// an address is stored once (spec 0005, Shared addresses; spec 0007, Address equality); each
     /// kind of each item becomes one <see cref="OrganisationAddress"/>, in request order, holding
@@ -40,7 +41,8 @@ public static class CreateOrganisationExtensions
             Name = Normalise(request.Name),
             TradingName = Normalise(request.TradingName),
             CompaniesHouseNumber = Normalise(request.CompaniesHouseNumber)?.ToUpperInvariant(),
-            RegulatorNation = Normalise(request.RegulatorNation)!,
+            // A validated request always resolves to one of the four codes (spec 0017, Decisions)
+            RegulatorNation = Normalise(request.RegulatorNation)?.FindJsonValue<RegulatorNation>()!,
             OrganisationTypeId = organisationTypeId,
             ValidFrom = validFrom,
         };
