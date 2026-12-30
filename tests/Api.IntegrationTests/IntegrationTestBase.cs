@@ -116,6 +116,26 @@ public abstract class IntegrationTestBase
         return created!.Organisation.Id;
     }
 
+    protected static async Task<OrganisationDetailsResponse> GetOrganisationAsync(Guid id)
+    {
+        var response = await SendAsync(HttpMethod.Get, Testing.Endpoints.Organisations.Get(id));
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, content);
+
+        return (
+            await response.Content.ReadFromJsonAsync<GetOrganisationDetailsResponse>(
+                TestContext.Current.CancellationToken
+            )
+        )!
+            .Organisations.Should()
+            .ContainSingle()
+            .Subject;
+    }
+
+    // Postgres orders uuid values by their bytes, which is the ordinal order of their lower-case text
+    protected static Guid[] InPostgresUuidOrder(params Guid[] ids) =>
+        [.. ids.OrderBy(id => id.ToString(), StringComparer.Ordinal)];
+
     private static string GenerateJwt(string clientId)
     {
         var claims = new[] { new Claim(Claims.ClientId, clientId) };
