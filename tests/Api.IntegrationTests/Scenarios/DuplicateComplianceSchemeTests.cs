@@ -29,6 +29,43 @@ public class DuplicateComplianceSchemeTests : IntegrationTestBase
         after.Should().BeEquivalentTo(before);
     }
 
+    [Theory]
+    [InlineData(" packaging compliance scheme ", "RPD", "GB-ENG")]
+    [InlineData("Packaging Compliance Scheme", "rpd", "GB-ENG")]
+    [InlineData("Packaging Compliance Scheme", "RPD", "gb-eng")]
+    public async Task SameSchemeInAnotherForm_ShouldBeConflict(string name, string service, string regulatorNation)
+    {
+        var operatorId = await CreateOrganisationAsync();
+        var createdId = await CreateSchemeAsync(Scheme(operatorId));
+
+        var response = await PostSchemeAsync(Scheme(operatorId, name, service, regulatorNation));
+
+        await ShouldBeConflictAsync(response, createdId);
+    }
+
+    [Theory]
+    [InlineData("nation")]
+    [InlineData("name")]
+    [InlineData("inner spaces")]
+    [InlineData("operator")]
+    public async Task SchemeThatDiffersInOneValue_ShouldBeCreatedWithItsOwnId(string difference)
+    {
+        var operatorId = await CreateOrganisationAsync();
+        var firstId = await CreateSchemeAsync(Scheme(operatorId));
+
+        var body = difference switch
+        {
+            "nation" => Scheme(operatorId, regulatorNation: "GB-SCT"),
+            "name" => Scheme(operatorId, name: "Other Compliance Scheme"),
+            "inner spaces" => Scheme(operatorId, name: "Packaging  Compliance Scheme"),
+            "operator" => Scheme(await CreateOrganisationAsync()),
+            _ => throw new ArgumentOutOfRangeException(nameof(difference), difference, null),
+        };
+        var secondId = await CreateSchemeAsync(body);
+
+        secondId.Should().NotBe(firstId);
+    }
+
     private static async Task<Guid> CreateSchemeAsync(object body)
     {
         var response = await PostSchemeAsync(body);
