@@ -11,18 +11,19 @@ using Microsoft.Extensions.Logging;
 
 namespace Defra.WasteOrganisations.Api.Tests.Services;
 
-// The real operator look-up runs on a context whose connection never opens; OperatorLookup answers
-// it and the save is faked. Api.IntegrationTests prove the query and the row against Postgres
+// The real look-ups run on a context whose connection never opens; OperatorLookup and SchemeLookup answer
+// them and the save is faked. Api.IntegrationTests prove the queries and the row against Postgres
 public class ComplianceSchemeServiceTests
 {
     private OperatorLookup Lookup { get; } = new();
+    private SchemeLookup Schemes { get; } = new();
     private FakeContext Context { get; }
     private RecordingLogger Logger { get; } = new();
     private ComplianceSchemeService Subject { get; }
 
     public ComplianceSchemeServiceTests()
     {
-        Context = new FakeContext(Lookup);
+        Context = new FakeContext(Lookup, Schemes);
         Subject = new ComplianceSchemeService(Context, Logger);
     }
 
@@ -95,6 +96,9 @@ public class ComplianceSchemeServiceTests
             CancellationToken cancellationToken = default
         )
         {
+            if (command.CommandText.Contains(SchemeLookup.Table))
+                return ValueTask.FromResult(result);
+
             Commands.Add(command.Parameters.Cast<DbParameter>().Select(parameter => parameter.Value).ToList());
 
             var rows = new DataTable();
@@ -105,11 +109,32 @@ public class ComplianceSchemeServiceTests
         }
     }
 
-    private sealed class FakeContext(OperatorLookup lookup)
+    private sealed class SchemeLookup : DbCommandInterceptor
+    {
+        public const string Table = "compliance_scheme";
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default
+        )
+        {
+            if (!command.CommandText.Contains(Table))
+                return ValueTask.FromResult(result);
+
+            var rows = new DataTable();
+            rows.Columns.Add("id", typeof(Guid));
+
+            return ValueTask.FromResult(InterceptionResult<DbDataReader>.SuppressWithResult(rows.CreateDataReader()));
+        }
+    }
+
+    private sealed class FakeContext(OperatorLookup lookup, SchemeLookup schemes)
         : PostgresDbContext(
             new DbContextOptionsBuilder<PostgresDbContext>()
                 .UseNpgsql("Host=127.0.0.1;Database=waste_organisations")
-                .AddInterceptors(new NoOpenConnectionInterceptor(), lookup)
+                .AddInterceptors(new NoOpenConnectionInterceptor(), lookup, schemes)
                 .Options
         )
     {

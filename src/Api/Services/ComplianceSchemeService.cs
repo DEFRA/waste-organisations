@@ -23,11 +23,36 @@ public sealed class ComplianceSchemeService(PostgresDbContext context, ILogger<C
         if (!operatorExists)
             return new OperatorOrganisationNotFound();
 
+        if (await FindSchemeIdAsync(scheme, cancellationToken) is { } existingId)
+            return AlreadyExists(existingId);
+
         context.ComplianceSchemes.Add(scheme);
         await context.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation("Created compliance scheme with id '{ComplianceSchemeId}'", scheme.Id);
 
         return new ComplianceSchemeCreated(scheme);
+    }
+
+    private Task<Guid?> FindSchemeIdAsync(ComplianceScheme scheme, CancellationToken cancellationToken) =>
+        context
+            .ComplianceSchemes.AsNoTracking()
+            .Where(stored =>
+                stored.OperatorOrganisationId == scheme.OperatorOrganisationId
+                && stored.Service == scheme.Service
+                && stored.RegulatorNation == scheme.RegulatorNation
+                && stored.Name.ToLower() == EF.Parameter(scheme.Name).ToLower()
+            )
+            .Select(stored => (Guid?)stored.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    private ComplianceSchemeAlreadyExists AlreadyExists(Guid existingId)
+    {
+        logger.LogInformation(
+            "Create refused: compliance scheme '{ComplianceSchemeId}' already holds these values",
+            existingId
+        );
+
+        return new ComplianceSchemeAlreadyExists(existingId);
     }
 }
