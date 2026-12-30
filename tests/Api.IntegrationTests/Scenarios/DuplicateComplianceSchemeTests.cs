@@ -86,6 +86,41 @@ public class DuplicateComplianceSchemeTests : IntegrationTestBase
         (await StoredSchemesAsync(operatorId)).Should().ContainSingle().Which.Id.Should().Be(createdId);
     }
 
+    [Fact]
+    public async Task InvalidRequestThatNamesAStoredScheme_ShouldBeValidationProblem()
+    {
+        var operatorId = await CreateOrganisationAsync();
+        var createdId = await CreateSchemeAsync(Scheme(operatorId));
+
+        // Trimmed it is the stored name; as sent it breaks the 100 character rule
+        var response = await PostSchemeAsync(Scheme(operatorId, name: "Packaging Compliance Scheme".PadRight(101)));
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, content);
+        JsonNode.Parse(content)!["errors"]!
+            .AsObject()
+            .Select(error => error.Key)
+            .Should()
+            .Equal("complianceScheme.name");
+        (await StoredSchemesAsync(operatorId)).Should().ContainSingle().Which.Id.Should().Be(createdId);
+    }
+
+    [Fact]
+    public async Task ReadOnlyClientWithAStoredScheme_ShouldBeForbiddenWithEmptyBody()
+    {
+        var operatorId = await CreateOrganisationAsync();
+        var body = Scheme(operatorId);
+        await CreateSchemeAsync(body);
+        // See compose.yml: an OAuth client with the read scope only
+        using var readOnly = CreateClient("ReadOnlyOAuth");
+
+        var response = await PostSchemeAsync(body, readOnly);
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        content.Should().BeEmpty();
+    }
+
     private static async Task<Guid> CreateSchemeAsync(object body)
     {
         var response = await PostSchemeAsync(body);
