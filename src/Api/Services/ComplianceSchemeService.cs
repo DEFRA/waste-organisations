@@ -8,7 +8,12 @@ namespace Defra.WasteOrganisations.Api.Services;
 /// <summary>
 /// Stores a compliance scheme through the request's <see cref="PostgresDbContext"/> when an
 /// organisation has its operator id, read untracked, in one save with no explicit transaction
-/// (spec 0017, Persistence).
+/// (spec 0017, Persistence). Before the save, an untracked look-up finds a stored scheme with the
+/// same operator, service, regulator nation and name, compared with <c>lower(name)</c> as
+/// <c>ux_compliance_scheme_identity</c> compares it, and refuses the create with its id. A save that
+/// violates that index clears the change tracker and refuses with the id a fresh look-up finds; the
+/// save is not retried, because a clashing scheme can never be stored, and the violation is thrown
+/// when that look-up finds no scheme.
 /// </summary>
 public sealed class ComplianceSchemeService(PostgresDbContext context, ILogger<ComplianceSchemeService> logger)
     : IComplianceSchemeService
@@ -36,7 +41,6 @@ public sealed class ComplianceSchemeService(PostgresDbContext context, ILogger<C
         }
         catch (DbUpdateException exception) when (exception.IsUniqueViolationOf(IdentityIndex))
         {
-            // A clashing scheme can never be stored, so the save is not retried (spec 0017, Persistence)
             context.ChangeTracker.Clear();
 
             if (await FindSchemeIdAsync(scheme, cancellationToken) is not { } holderId)
