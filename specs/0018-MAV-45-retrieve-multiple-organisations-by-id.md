@@ -217,6 +217,7 @@ One pull request: one read with one rule set. The unknown-id `400` is a possible
 | Message text | "No organisation has this id." is repeated in the new mapping, not shared with `SubsidiaryExtensions`: moving it would be a refactor of earlier code (assumption of this spec) |
 | One slice | One pull request (author, 29 December 2026) |
 | Spec number | 0018, the next after 0017 on `main` |
+| v1 routing | No v1 endpoint changes. On this path only, a v1 `POST` or `DELETE` gets `404` instead of today's `405`, because the path now has its own route, which v1 does not see |
 
 ## Open Questions
 
