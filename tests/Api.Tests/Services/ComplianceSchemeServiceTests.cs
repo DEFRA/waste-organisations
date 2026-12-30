@@ -107,6 +107,19 @@ public class ComplianceSchemeServiceTests
         entry.Message.Should().Be($"Create refused: compliance scheme '{holderId}' already holds these values");
     }
 
+    [Fact]
+    public async Task CreateAsync_WhenTheHolderIsGone_ShouldThrowTheViolation()
+    {
+        Lookup.Stored = true;
+        var violation = UniqueViolation("ux_compliance_scheme_identity");
+        Context.Failures.Enqueue(violation);
+
+        var act = () => Subject.CreateAsync(Scheme(), TestContext.Current.CancellationToken);
+
+        (await act.Should().ThrowAsync<DbUpdateException>()).Which.Should().BeSameAs(violation);
+        Logger.Entries.Should().BeEmpty();
+    }
+
     private static ComplianceScheme Scheme() =>
         new()
         {
