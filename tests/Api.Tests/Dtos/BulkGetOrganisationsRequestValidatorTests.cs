@@ -24,10 +24,29 @@ public class BulkGetOrganisationsRequestValidatorTests
         ["organisationIds"] = ["The organisationIds field must hold at most 100 items."],
     };
 
-    [Fact]
-    public void Validate_TwoValidIds_ShouldHaveNoErrors()
+    private static string?[] InvalidIds(int count)
     {
-        Validate(FirstId, SecondId).Should().BeEmpty();
+        string?[] invalidItems = [null, " ", "not-a-guid"];
+        return [.. Enumerable.Range(0, count).Select(index => invalidItems[index % invalidItems.Length])];
+    }
+
+    public static TheoryData<string?[]> AcceptedIds =>
+        new(
+            [FirstId, SecondId],
+            ValidIds(100),
+            ["0199C0F6-1F7A-7C8E-9F3A-5B2D8C4E7A10"],
+            ["0199c0f61f7a7c8e9f3a5b2d8c4e7a10"],
+            [" 0199c0f6-1f7a-7c8e-9f3a-5b2d8c4e7a10 "],
+            [FirstId, SecondId, FirstId.ToUpperInvariant()]
+        );
+
+    public static TheoryData<string?[]> OneHundredAndOneIds => new(ValidIds(101), InvalidIds(101));
+
+    [Theory]
+    [MemberData(nameof(AcceptedIds))]
+    public void Validate_AcceptedIds_ShouldHaveNoErrors(string?[] organisationIds)
+    {
+        Validate(organisationIds).Should().BeEmpty();
     }
 
     [Fact]
@@ -80,40 +99,11 @@ public class BulkGetOrganisationsRequestValidatorTests
             );
     }
 
-    [Fact]
-    public void Validate_OneHundredValidIds_ShouldHaveNoErrors()
-    {
-        Validate(ValidIds(100)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Validate_OneHundredAndOneValidIds_ShouldReportTheLimitOnly()
-    {
-        Validate(ValidIds(101)).Should().BeEquivalentTo(LimitError);
-    }
-
-    [Fact]
-    public void Validate_OneHundredAndOneInvalidIds_ShouldReportTheLimitOnly()
-    {
-        string?[] invalidItems = [null, " ", "not-a-guid"];
-        var organisationIds = Enumerable.Range(0, 101).Select(index => invalidItems[index % invalidItems.Length]);
-
-        Validate([.. organisationIds]).Should().BeEquivalentTo(LimitError);
-    }
-
     [Theory]
-    [InlineData("0199C0F6-1F7A-7C8E-9F3A-5B2D8C4E7A10")]
-    [InlineData("0199c0f61f7a7c8e9f3a5b2d8c4e7a10")]
-    [InlineData(" 0199c0f6-1f7a-7c8e-9f3a-5b2d8c4e7a10 ")]
-    public void Validate_IdInUpperCaseWithoutHyphensOrWithOuterSpaces_ShouldBeAccepted(string organisationId)
+    [MemberData(nameof(OneHundredAndOneIds))]
+    public void Validate_OneHundredAndOneIds_ShouldReportTheLimitOnly(string?[] organisationIds)
     {
-        Validate(organisationId).Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Validate_RepeatedId_ShouldBeAccepted()
-    {
-        Validate(FirstId, SecondId, FirstId.ToUpperInvariant()).Should().BeEmpty();
+        Validate(organisationIds).Should().BeEquivalentTo(LimitError);
     }
 
     [Fact]
