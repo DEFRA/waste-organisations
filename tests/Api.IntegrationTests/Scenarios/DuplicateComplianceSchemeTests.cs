@@ -66,12 +66,37 @@ public class DuplicateComplianceSchemeTests : IntegrationTestBase
         secondId.Should().NotBe(firstId);
     }
 
+    [Fact]
+    public async Task TenConcurrentIdenticalRequests_ShouldCreateOne()
+    {
+        var operatorId = await CreateOrganisationAsync();
+        var body = Scheme(operatorId);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => PostSchemeAsync(body)));
+
+        var created = responses
+            .Should()
+            .ContainSingle(response => response.StatusCode == HttpStatusCode.Created)
+            .Subject;
+        var createdId = await ReadSchemeIdAsync(created);
+        var refused = responses.Where(response => response != created).ToArray();
+        refused.Should().HaveCount(9);
+        foreach (var response in refused)
+            await ShouldBeConflictAsync(response, createdId);
+        (await StoredSchemesAsync(operatorId)).Should().ContainSingle().Which.Id.Should().Be(createdId);
+    }
+
     private static async Task<Guid> CreateSchemeAsync(object body)
     {
         var response = await PostSchemeAsync(body);
         var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         response.StatusCode.Should().Be(HttpStatusCode.Created, content);
 
+        return await ReadSchemeIdAsync(response);
+    }
+
+    private static async Task<Guid> ReadSchemeIdAsync(HttpResponseMessage response)
+    {
         var created = await response.Content.ReadFromJsonAsync<CreateComplianceSchemeResponse>(
             TestContext.Current.CancellationToken
         );
