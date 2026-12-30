@@ -60,6 +60,30 @@ public class ComplianceSchemeServiceTests
         entry.Message.Should().Be($"Created compliance scheme with id '{scheme.Id}'");
     }
 
+    [Fact]
+    public async Task CreateAsync_WhenASchemeHoldsTheFourValues_ShouldRefuseWithItsIdAndSaveNothing()
+    {
+        Lookup.Stored = true;
+        var existingId = Guid.CreateVersion7();
+        Schemes.Holders.Enqueue(existingId);
+        var scheme = Scheme();
+
+        var result = await Subject.CreateAsync(scheme, TestContext.Current.CancellationToken);
+
+        result.Should().Be(new ComplianceSchemeAlreadyExists(existingId));
+        Context.Saves.Should().BeEmpty();
+        Context.ChangeTracker.Entries().Should().BeEmpty();
+        Logger.Entries.Should().NotContain(entry => entry.Message.Contains(scheme.Name));
+        var entry = Logger.Entries.Should().ContainSingle().Subject;
+        entry.Level.Should().Be(LogLevel.Information);
+        entry.Message.Should().Be($"Create refused: compliance scheme '{existingId}' already holds these values");
+        Schemes
+            .Commands.Should()
+            .ContainSingle()
+            .Which.Should()
+            .Contain([scheme.OperatorOrganisationId, scheme.Service, scheme.RegulatorNation, scheme.Name]);
+    }
+
     private static ComplianceScheme Scheme() =>
         new()
         {
@@ -113,6 +137,12 @@ public class ComplianceSchemeServiceTests
     {
         public const string Table = "compliance_scheme";
 
+        /// <summary>The id each look-up finds, in call order; a null or a missing entry finds no scheme.</summary>
+        public Queue<Guid?> Holders { get; } = new();
+
+        /// <summary>The parameter values of each command, in call order.</summary>
+        public List<List<object?>> Commands { get; } = [];
+
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command,
             CommandEventData eventData,
@@ -123,8 +153,12 @@ public class ComplianceSchemeServiceTests
             if (!command.CommandText.Contains(Table))
                 return ValueTask.FromResult(result);
 
+            Commands.Add(command.Parameters.Cast<DbParameter>().Select(parameter => parameter.Value).ToList());
+
             var rows = new DataTable();
             rows.Columns.Add("id", typeof(Guid));
+            if (Holders.TryDequeue(out var holder) && holder is { } id)
+                rows.Rows.Add(id);
 
             return ValueTask.FromResult(InterceptionResult<DbDataReader>.SuppressWithResult(rows.CreateDataReader()));
         }
