@@ -764,6 +764,7 @@
           }
         },
         "description": "The body of a `200` from `POST /organisations/bulk-get`."
+      },
       "ComplianceSchemeRequest": {
         "required": [
           "name",
