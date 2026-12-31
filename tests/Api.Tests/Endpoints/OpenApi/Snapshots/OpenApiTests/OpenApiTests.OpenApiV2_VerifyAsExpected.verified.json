@@ -426,6 +426,92 @@
           }
         }
       }
+    },
+    "/compliance-schemes": {
+      "post": {
+        "tags": [
+          "Compliance schemes"
+        ],
+        "summary": "Create compliance scheme",
+        "description": "Create a compliance scheme for an operator, a service and a regulator nation. The service and the regulator nation are accepted in any case; both are returned in upper case. The operator is a stored organisation; an operatorOrganisationId that no organisation has gives 400. A scheme with the same operator, service, regulator nation and name, compared without regard to case, gives 409 with the id of the existing scheme in complianceSchemeId and in the Location header.",
+        "operationId": "CreateComplianceScheme",
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "description": "Selects v2 of the API: `application/vnd.defra.waste-organisations+json; version=2`. Without it, or with `version=1`, the request is served v1.",
+            "required": true,
+            "schema": {
+              "enum": [
+                "application/vnd.defra.waste-organisations+json; version=2"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateComplianceSchemeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateComplianceSchemeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateComplianceSchemeConflictResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable: the `Accept` header asks for an unsupported or malformed API version.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -678,6 +764,159 @@
           }
         },
         "description": "The body of a `200` from `POST /organisations/bulk-get`."
+      "ComplianceSchemeRequest": {
+        "required": [
+          "name",
+          "operatorOrganisationId",
+          "service",
+          "regulatorNation"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "type": "string",
+            "description": "The name of the scheme. Must not be blank or hold a null character, and at most 100 characters."
+          },
+          "operatorOrganisationId": {
+            "type": "string",
+            "description": "The id of the stored organisation that operates the scheme, as a GUID.",
+            "format": "uuid"
+          },
+          "service": {
+            "enum": [
+              "RPD"
+            ],
+            "type": "string",
+            "description": "The waste service the scheme is for, one of the service codes, today `RPD`, in any case."
+          },
+          "regulatorNation": {
+            "enum": [
+              "GB-ENG",
+              "GB-SCT",
+              "GB-WLS",
+              "GB-NIR"
+            ],
+            "type": "string",
+            "description": "The nation whose regulator the scheme deals with, in any case: `GB-ENG`,\n`GB-SCT`, `GB-WLS` or `GB-NIR`."
+          }
+        },
+        "description": "A compliance scheme to create. Every member is required and bound as a string, and every string\nis trimmed before it is validated and stored, so a value in the wrong format is a validation\nerror under its JSON path and not an unreadable body. The one exception is the length of\n`name`, which counts the value as sent, before it is trimmed."
+      },
+      "ComplianceSchemeResponse": {
+        "required": [
+          "id",
+          "name",
+          "operatorOrganisationId",
+          "service",
+          "regulatorNation"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id, a UUIDv7 generated by the API.",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the scheme."
+          },
+          "operatorOrganisationId": {
+            "type": "string",
+            "description": "The id of the stored organisation that operates the scheme.",
+            "format": "uuid"
+          },
+          "service": {
+            "enum": [
+              "RPD"
+            ],
+            "type": "string",
+            "description": "The waste service the scheme is for, as its code, such as `RPD`."
+          },
+          "regulatorNation": {
+            "description": "The nation whose regulator the scheme deals with.",
+            "$ref": "#/components/schemas/RegulatorNation"
+          }
+        },
+        "description": "A stored compliance scheme, with every string as it was stored: the name trimmed, and the\nservice and the nation as upper case codes."
+      },
+      "CreateComplianceSchemeConflictResponse": {
+        "required": [
+          "complianceSchemeId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "complianceSchemeId": {
+            "type": "string",
+            "description": "The id of the stored scheme that holds the same four values.",
+            "format": "uuid"
+          },
+          "traceId": {
+            "type": "string",
+            "description": "The id to search for as `trace.id` in the Core Delivery Platform (CDP) logs: the value of the `x-cdp-request-id` header that CDP adds to each request. When the request has no such header, it is an id that the API creates, which is not in the logs."
+          }
+        },
+        "description": "Problem details for a compliance scheme that is already stored, with the id of the stored\nscheme."
+      },
+      "CreateComplianceSchemeRequest": {
+        "required": [
+          "complianceScheme"
+        ],
+        "type": "object",
+        "properties": {
+          "complianceScheme": {
+            "description": "The compliance scheme to create.",
+            "$ref": "#/components/schemas/ComplianceSchemeRequest"
+          }
+        },
+        "description": "The body of `POST /compliance-schemes`: the compliance scheme to create, wrapped in an\nenvelope."
+      },
+      "CreateComplianceSchemeResponse": {
+        "required": [
+          "complianceScheme"
+        ],
+        "type": "object",
+        "properties": {
+          "complianceScheme": {
+            "description": "The stored compliance scheme.",
+            "$ref": "#/components/schemas/ComplianceSchemeResponse"
+          }
+        },
+        "description": "The body of a `201` from `POST /compliance-schemes`: the stored compliance scheme, in\nthe same envelope as the request."
       },
       "CreateOrganisationConflictResponse": {
         "required": [
@@ -1197,6 +1436,9 @@
     },
     {
       "name": "Subsidiaries"
+    },
+    {
+      "name": "Compliance schemes"
     }
   ]
 }

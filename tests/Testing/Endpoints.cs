@@ -52,4 +52,9 @@ public static class Endpoints
 
         public static string SubsidiariesGet(string id, string service) => SubsidiariesPost(id, service);
     }
+
+    public static class ComplianceSchemes
+    {
+        public static string Post() => "compliance-schemes";
+    }
 }

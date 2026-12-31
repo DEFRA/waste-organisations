@@ -79,6 +79,12 @@ public class ValidationAttributeTests
             .Be("The regulatorNation field must be one of GB-ENG, GB-SCT, GB-WLS, GB-NIR.");
     }
 
+    [Fact]
+    public void WasteServiceCode_ShouldAcceptNull()
+    {
+        new WasteServiceCodeAttribute().IsValid(null).Should().BeTrue();
+    }
+
     // A missing value is reported once, by [Required], not again by the value check
     [Fact]
     public void MissingRegulatorNationAndType_ShouldEachBeReportedOnceAsRequired()

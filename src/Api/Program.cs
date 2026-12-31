@@ -3,6 +3,7 @@ using Defra.WasteOrganisations.Api.Authentication;
 using Defra.WasteOrganisations.Api.Data;
 using Defra.WasteOrganisations.Api.Dtos;
 using Defra.WasteOrganisations.Api.Endpoints;
+using Defra.WasteOrganisations.Api.Endpoints.ComplianceSchemes;
 using Defra.WasteOrganisations.Api.Endpoints.Organisations;
 using Defra.WasteOrganisations.Api.Endpoints.Organisations.Registrations;
 using Defra.WasteOrganisations.Api.Endpoints.Organisations.Subsidiaries;
@@ -71,6 +72,7 @@ try
         options.AddSchemaTransformer<CreateOrganisationSchemaTransformer>();
         options.AddSchemaTransformer<AddSubsidiariesSchemaTransformer>();
         options.AddSchemaTransformer<BulkGetOrganisationsSchemaTransformer>();
+        options.AddSchemaTransformer<CreateComplianceSchemeSchemaTransformer>();
         options.AddSchemaTransformer<ProblemDetailsTraceIdSchemaTransformer>();
     });
     builder.Services.AddAuthenticationAuthorization();
@@ -83,6 +85,7 @@ try
     builder.Services.AddTransient<OrganisationRegistrationService>();
     builder.Services.AddScoped<IPostgresOrganisationService, PostgresOrganisationService>();
     builder.Services.AddScoped<ISubsidiaryService, SubsidiaryService>();
+    builder.Services.AddScoped<IComplianceSchemeService, ComplianceSchemeService>();
     builder.Services.AddSingleton<ILondonClock, LondonClock>();
 
     var app = builder.Build();
