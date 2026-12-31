@@ -71,6 +71,7 @@ try
         options.AddOperationTransformer<AcceptHeaderOperationTransformer>();
         options.AddSchemaTransformer<CreateOrganisationSchemaTransformer>();
         options.AddSchemaTransformer<AddSubsidiariesSchemaTransformer>();
+        options.AddSchemaTransformer<BulkGetOrganisationsSchemaTransformer>();
         options.AddSchemaTransformer<CreateComplianceSchemeSchemaTransformer>();
         options.AddSchemaTransformer<ProblemDetailsTraceIdSchemaTransformer>();
     });

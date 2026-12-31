@@ -165,6 +165,82 @@
         }
       }
     },
+    "/organisations/bulk-get": {
+      "post": {
+        "tags": [
+          "Organisations"
+        ],
+        "summary": "Get organisations by id",
+        "description": "Returns the stored organisations with the given ids, each as GET /organisations/{id} returns it, in ascending id order. An id sent more than once gives one organisation. An id that no organisation has gives 400 under its item, and no organisation is returned.",
+        "operationId": "BulkGetOrganisations",
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "description": "Selects v2 of the API: `application/vnd.defra.waste-organisations+json; version=2`. Without it, or with `version=1`, the request is served v1.",
+            "required": true,
+            "schema": {
+              "enum": [
+                "application/vnd.defra.waste-organisations+json; version=2"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkGetOrganisationsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkGetOrganisationsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Not Acceptable: the `Accept` header asks for an unsupported or malformed API version.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/organisations/{id}/subsidiaries/{service}": {
       "post": {
         "tags": [
@@ -653,6 +729,41 @@
           }
         },
         "description": "The body of a `201` from `POST /organisations/{id}/subsidiaries/{service}`: one item\nfor each item of the request, in request order."
+      },
+      "BulkGetOrganisationsRequest": {
+        "required": [
+          "organisationIds"
+        ],
+        "type": "object",
+        "properties": {
+          "organisationIds": {
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "One to 100 organisation ids, as GUIDs. A repeated id is returned once."
+          }
+        },
+        "description": "The body of `POST /organisations/bulk-get`: the ids of the stored organisations to return.\nEach id is bound as a string, so a value that is not a GUID is a validation error under its JSON\npath and not an unreadable body."
+      },
+      "BulkGetOrganisationsResponse": {
+        "required": [
+          "organisations"
+        ],
+        "type": "object",
+        "properties": {
+          "organisations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganisationDetailsResponse"
+            },
+            "description": "The organisations with the requested ids, once each, in ascending id order."
+          }
+        },
+        "description": "The body of a `200` from `POST /organisations/bulk-get`."
       },
       "ComplianceSchemeRequest": {
         "required": [

@@ -175,7 +175,7 @@ One pull request: one read with one rule set. The unknown-id `400` is a possible
 
 | Slice | Work | Criteria | Size | Verified by |
 |---|---|---|---|---|
-| 1 | The whole of the Proposed Solution: the DTOs, validator and filter, `BulkGet.cs`, the schema transformer, the mapping, `BulkGetAsync` with its result records, the registrations, and the re-verified v2 snapshot | 1 to 10 | `near the guide` | The body rules, full cases: unit, `BulkGetOrganisationsRequestValidatorTests` in `Api.Tests`. Found, unknown and repeated ids, full cases: unit, `PostgresOrganisationServiceTests` and `BulkGetOrganisationsExtensionsTests` in `Api.Tests`. The endpoint, one succeeding case and one refused case per route (`400` from the filter, from the service result and from an unreadable body, `401`, `403`, `404`, `406`): `BulkGetTests` in `Api.Tests`. The document: `OpenApiTests` in `Api.Tests`. The query and its order against stored data, one succeeding and one refused case: `BulkGetOrganisationsTests` in `Api.IntegrationTests`. `Api.V1.Tests` unchanged; the full gate |
+| 1 | The whole of the Proposed Solution: the DTOs, validator and filter, `BulkGet.cs`, the schema transformer, the mapping, `BulkGetAsync` with its result records, the registrations, and the re-verified v2 snapshot | 1 to 10 | over the guide: found and unknown ids come from the same query and are reviewed as one decision | The body rules, full cases: unit, `BulkGetOrganisationsRequestValidatorTests` in `Api.Tests`. Found, unknown and repeated ids, full cases: unit, `PostgresOrganisationServiceTests` and `BulkGetOrganisationsExtensionsTests` in `Api.Tests`. The endpoint, one succeeding case and one refused case per route (`400` from the filter, from the service result and from an unreadable body, `401`, `403`, `404`, `406`): `BulkGetTests` in `Api.Tests`. The document: `OpenApiTests` in `Api.Tests`. The query and its order against stored data, one succeeding and one refused case: `BulkGetOrganisationsTests` in `Api.IntegrationTests`. `Api.V1.Tests` unchanged; the full gate |
 
 ## Acceptance Criteria
 
@@ -217,6 +217,7 @@ One pull request: one read with one rule set. The unknown-id `400` is a possible
 | Message text | "No organisation has this id." is repeated in the new mapping, not shared with `SubsidiaryExtensions`: moving it would be a refactor of earlier code (assumption of this spec) |
 | One slice | One pull request (author, 29 December 2026) |
 | Spec number | 0018, the next after 0017 on `main` |
+| v1 routing | No v1 endpoint changes. On this path only, a v1 `POST` or `DELETE` gets `404` instead of today's `405`, because the path now has its own route, which v1 does not see |
 
 ## Open Questions
 

@@ -137,6 +137,37 @@ public class PostgresOrganisationService(PostgresDbContext context, ILogger<Post
     protected IQueryable<Organisation> OrganisationWithCurrentAddresses(Guid id) =>
         context.Organisations.AsNoTracking().Where(organisation => organisation.Id == id).WithTypeAndCurrentAddresses();
 
+    public async Task<BulkGetOrganisationsResult> BulkGetAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken
+    )
+    {
+        var distinctIds = ids.Distinct().ToList();
+        var organisations = await FindOrganisationsAsync(distinctIds, cancellationToken);
+
+        var foundIds = organisations.Select(organisation => organisation.Id).ToHashSet();
+        var unknownIds = distinctIds.Where(id => !foundIds.Contains(id)).ToList();
+
+        return unknownIds.Count > 0 ? new OrganisationsNotFound(unknownIds) : new OrganisationsFound(organisations);
+    }
+
+    /// <summary>
+    /// The organisations with the given ids, untracked, with their organisation type and their
+    /// current links, in ascending id order. The primary key serves the query.
+    /// </summary>
+    protected IQueryable<Organisation> OrganisationsWithIds(IReadOnlyCollection<Guid> ids) =>
+        context
+            .Organisations.AsNoTracking()
+            .Where(organisation => ids.Contains(organisation.Id))
+            .WithTypeAndCurrentAddresses()
+            .OrderBy(organisation => organisation.Id);
+
+    /// <summary>Reads <see cref="OrganisationsWithIds"/> in one query.</summary>
+    protected virtual Task<List<Organisation>> FindOrganisationsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken
+    ) => OrganisationsWithIds(ids).ToListAsync(cancellationToken);
+
     /// <summary>
     /// The id of the organisation holding the given normalised Companies House number, or null.
     /// <c>ux_organisation_companies_house_number</c> serves the query and allows at most one such

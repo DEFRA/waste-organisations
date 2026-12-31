@@ -271,22 +271,6 @@ public class GetSubsidiariesTests : AddSubsidiariesTestBase
         )!.Subsidiaries;
     }
 
-    private static async Task<OrganisationDetailsResponse> GetOrganisationAsync(Guid id)
-    {
-        var response = await SendAsync(HttpMethod.Get, Testing.Endpoints.Organisations.Get(id));
-        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        response.StatusCode.Should().Be(HttpStatusCode.OK, content);
-
-        return (
-            await response.Content.ReadFromJsonAsync<GetOrganisationDetailsResponse>(
-                TestContext.Current.CancellationToken
-            )
-        )!
-            .Organisations.Should()
-            .ContainSingle()
-            .Subject;
-    }
-
     private static async Task ShouldAddAsync(Guid parentId, params (Guid OrganisationId, string JoinerDate)[] items)
     {
         var response = await AddAsync(parentId, WasteServiceCodes.Rpd, Subsidiaries(items));
@@ -321,8 +305,4 @@ public class GetSubsidiariesTests : AddSubsidiariesTestBase
     }
 
     private static DateOnly DaysFromToday(int days) => DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days);
-
-    // Postgres orders uuid values by their bytes, which is the ordinal order of their lower-case text
-    private static Guid[] InPostgresUuidOrder(params Guid[] ids) =>
-        [.. ids.OrderBy(id => id.ToString(), StringComparer.Ordinal)];
 }
