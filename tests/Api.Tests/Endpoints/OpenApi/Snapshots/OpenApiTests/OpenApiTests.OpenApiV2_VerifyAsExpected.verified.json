@@ -357,7 +357,7 @@
           "Compliance schemes"
         ],
         "summary": "Create compliance scheme",
-        "description": "Create a compliance scheme for an operator, a service and a regulator nation. The service and the regulator nation are accepted in any case; both are returned in upper case. The operator is a stored organisation; an operatorOrganisationId that no organisation has gives 400.",
+        "description": "Create a compliance scheme for an operator, a service and a regulator nation. The service and the regulator nation are accepted in any case; both are returned in upper case. The operator is a stored organisation; an operatorOrganisationId that no organisation has gives 400. A scheme with the same operator, service, regulator nation and name, compared without regard to case, gives 409 with the id of the existing scheme in complianceSchemeId and in the Location header.",
         "operationId": "CreateComplianceScheme",
         "parameters": [
           {
@@ -400,6 +400,16 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateComplianceSchemeConflictResponse"
                 }
               }
             }
@@ -720,6 +730,57 @@
           }
         },
         "description": "A stored compliance scheme, with every string as it was stored: the name trimmed, and the\nservice and the nation as upper case codes."
+      },
+      "CreateComplianceSchemeConflictResponse": {
+        "required": [
+          "complianceSchemeId"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "complianceSchemeId": {
+            "type": "string",
+            "description": "The id of the stored scheme that holds the same four values.",
+            "format": "uuid"
+          },
+          "traceId": {
+            "type": "string",
+            "description": "The id to search for as `trace.id` in the Core Delivery Platform (CDP) logs: the value of the `x-cdp-request-id` header that CDP adds to each request. When the request has no such header, it is an id that the API creates, which is not in the logs."
+          }
+        },
+        "description": "Problem details for a compliance scheme that is already stored, with the id of the stored\nscheme."
       },
       "CreateComplianceSchemeRequest": {
         "required": [
